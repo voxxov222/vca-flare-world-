@@ -1,6 +1,11 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { createCinematicEnvironment, detailDistrict } from './cinematicEnvironment';
 import { CITY_DISTRICTS, type CityDistrictMeta } from './districts';
 import type { DistrictId } from '../domain/types';
 
@@ -34,7 +39,6 @@ const _vec3B = new THREE.Vector3();
 const _mat4 = new THREE.Matrix4();
 const _quat = new THREE.Quaternion();
 const _scale = new THREE.Vector3();
-const _color = new THREE.Color();
 
 function createRoadTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -393,12 +397,31 @@ export default function GenesisCityCanvas({
     scene.fog = new THREE.FogExp2(0x070b14, 0.0085);
 
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+    const room = new RoomEnvironment();
+    const environmentTarget = pmremGenerator.fromScene(room, 0.04);
+    scene.environment = environmentTarget.texture;
+    room.dispose();
     pmremGenerator.dispose();
 
     const camera = new THREE.PerspectiveCamera(60, width / height, 0.25, 420);
     camera.position.set(14, 28, 46);
     camera.lookAt(-4, 7, -15);
+
+    // Cinematic post-processing only on hardware-rendered high/ultra presets.
+    const composer = isSoftwareGl ? null : new EffectComposer(renderer);
+    const bloom = composer ? new UnrealBloomPass(new THREE.Vector2(width, height), 0.30, 0.40, 0.9) : null;
+    const outputPass = composer ? new OutputPass() : null;
+    if (composer && bloom && outputPass) {
+      composer.addPass(new RenderPass(scene, camera));
+      composer.addPass(bloom);
+      composer.addPass(outputPass);
+    }
+    const draw = () => {
+      const quality = propsRef.current.qualityPreset;
+      if (composer && (quality === 'high' || quality === 'ultra')) composer.render();
+      else renderer.render(scene, camera);
+    };
+    let appliedQuality: GenesisCityCanvasProps['qualityPreset'] | undefined;
 
     // Warm/cool 3-point lighting rig
     const hemiLight = new THREE.HemisphereLight(0x60a5fa, 0x0f172a, 0.75);
@@ -505,6 +528,7 @@ export default function GenesisCityCanvas({
 
     for (const d of CITY_DISTRICTS) {
       const built = buildCompositeDistrictBuilding(d, obsidianMat, silverMat, glassMat);
+      detailDistrict(built.group, d);
       scene.add(built.group);
       clickables.push(built.group);
       if (built.animatedRing) animatedRings.push(built.animatedRing);
@@ -523,31 +547,7 @@ export default function GenesisCityCanvas({
       scene.add(officer.group);
     }
 
-    // Instanced Perimeter Metropolis Skyline Towers (44 background skyscrapers)
-    const skylineCount = 44;
-    const skylineGeo = new THREE.BoxGeometry(1, 1, 1);
-    const skylineMat = new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
-      roughness: 0.48,
-      metalness: 0.55,
-    });
-    const skylineInst = new THREE.InstancedMesh(skylineGeo, skylineMat, skylineCount);
-    for (let i = 0; i < skylineCount; i++) {
-      const angle = (i / skylineCount) * Math.PI * 2;
-      const radius = 78 + ((i * 17) % 45);
-      const w = 7 + (i % 5) * 2.2;
-      const h = 18 + ((i * 13) % 38);
-      const d = 7 + ((i * 3) % 4) * 2;
-      _vec3A.set(Math.cos(angle) * radius, h / 2, Math.sin(angle) * radius);
-      _quat.setFromAxisAngle(_vec3B.set(0, 1, 0), angle);
-      _scale.set(w, h, d);
-      _mat4.compose(_vec3A, _quat, _scale);
-      skylineInst.setMatrixAt(i, _mat4);
-      _color.setHex(i % 4 === 0 ? 0x1e3a8a : i % 7 === 0 ? 0x3b0764 : 0x0f172a);
-      skylineInst.setColorAt(i, _color);
-    }
-    skylineInst.computeBoundingSphere();
-    scene.add(skylineInst);
+    const cinematic = createCinematicEnvironment(scene);
 
     // Instanced Two-Part Boulevard Trees & Metallic Planters (28 instances)
     const treeCount = 28;
@@ -558,11 +558,11 @@ export default function GenesisCityCanvas({
       metalness: 0.45,
     });
     const treeTrunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
-    const treeCanopyGeo = new THREE.ConeGeometry(1.05, 2.3, 6);
+    const treeCanopyGeo = new THREE.IcosahedronGeometry(1.15, 1);
     const treeMat = new THREE.MeshStandardMaterial({
-      color: 0x0ea5e9,
-      emissive: 0x0369a1,
-      emissiveIntensity: 0.35,
+      color: 0x326c69,
+      emissive: 0x0b4b45,
+      emissiveIntensity: 0.12,
       roughness: 0.65,
       metalness: 0.2,
     });
@@ -710,7 +710,8 @@ export default function GenesisCityCanvas({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
-      renderer.render(scene, camera);
+      composer?.setSize(w, h);
+      draw();
     };
 
     window.addEventListener('keydown', onKeyDown);
@@ -766,20 +767,31 @@ export default function GenesisCityCanvas({
         peers: activePeers,
       } = propsRef.current;
 
+      if (quality !== appliedQuality) {
+        const cap = quality === 'low' ? 1 : quality === 'medium' ? 1.25 : quality === 'high' ? 1.5 : 2;
+        const ratio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, cap);
+        renderer.setPixelRatio(ratio);
+        composer?.setPixelRatio(ratio);
+        renderer.shadowMap.enabled = !isSoftwareGl && quality !== 'low';
+        if (bloom) bloom.strength = quality === 'ultra' ? 0.48 : 0.30;
+        appliedQuality = quality;
+      }
+      cinematic.update(elapsed, lightingMode, quality, isSoftwareGl);
+
       // Update day/night atmosphere
       if (lightingMode === 'day') {
-        (scene.background as THREE.Color).setHex(0x162642);
-        (scene.fog as THREE.FogExp2).color.setHex(0x162642);
+        (scene.background as THREE.Color).setHex(0x9ebed4);
+        (scene.fog as THREE.FogExp2).color.setHex(0x9ebed4);
         keyLight.intensity = 2.4;
         hemiLight.intensity = 1.05;
       } else if (lightingMode === 'dusk') {
         (scene.background as THREE.Color).setHex(0x121024);
-        (scene.fog as THREE.FogExp2).color.setHex(0x121024);
+        (scene.fog as THREE.FogExp2).color.setHex(0x49344f);
         keyLight.intensity = 1.75;
         hemiLight.intensity = 0.85;
       } else {
         (scene.background as THREE.Color).setHex(0x070b14);
-        (scene.fog as THREE.FogExp2).color.setHex(0x070b14);
+        (scene.fog as THREE.FogExp2).color.setHex(0x1b2945);
         keyLight.intensity = 1.9;
         hemiLight.intensity = 0.75;
       }
@@ -795,6 +807,7 @@ export default function GenesisCityCanvas({
         animatedRings[i].rotation.y += dt * (0.45 + (i % 3) * 0.15);
       }
 
+      (scene.fog as THREE.FogExp2).density = lightingMode === 'day' ? 0.0045 : 0.006;
       const activeShuttles = quality === 'low' ? 4 : shuttleCount;
       for (let i = 0; i < shuttleCount; i++) {
         if (i >= activeShuttles) {
@@ -913,7 +926,7 @@ export default function GenesisCityCanvas({
             const step = Math.min(dist, speed * dt);
             const nextX = player.group.position.x + (dx / dist) * step;
             const nextZ = player.group.position.z + (dz / dist) * step;
-            let blocked = false;
+            let blocked = Math.hypot(nextX, nextZ) > 95;
             for (const d of CITY_DISTRICTS) {
               if (Math.hypot(nextX - d.position[0], nextZ - d.position[2]) < d.footprintRadius) {
                 blocked = true;
@@ -1011,7 +1024,7 @@ export default function GenesisCityCanvas({
       }
       lastRenderedMode = mode;
 
-      renderer.render(scene, camera);
+      draw();
 
       if (isSoftwareGl) {
         afterDraw(tick);
@@ -1037,6 +1050,26 @@ export default function GenesisCityCanvas({
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
+      bloom?.dispose();
+      outputPass?.dispose();
+      composer?.dispose();
+      // Dispose shared geometry/material/texture instances exactly once on unmount.
+      const geometries = new Set<THREE.BufferGeometry>();
+      const materials = new Set<THREE.Material>();
+      const textures = new Set<THREE.Texture>();
+      scene.traverse((object) => {
+        if (!(object instanceof THREE.Mesh)) return;
+        geometries.add(object.geometry);
+        for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+          materials.add(material);
+          for (const value of Object.values(material)) if (value instanceof THREE.Texture) textures.add(value);
+        }
+        if (object instanceof THREE.InstancedMesh) object.dispose();
+      });
+      geometries.forEach((g) => g.dispose());
+      materials.forEach((m) => m.dispose());
+      textures.forEach((t) => t.dispose());
+      environmentTarget.dispose();
       renderer.dispose();
     };
   }, []);
