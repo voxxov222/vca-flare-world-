@@ -194,7 +194,7 @@ export default function App() {
     return id;
   }, []);
 
-  const touchInputRef = useRef({ moveX: 0, moveZ: 0, jump: false });
+  const touchInputRef = useRef({ moveX: 0, moveZ: 0, jump: false,lookX:0,lookY:0,interact:false });
 
   // Sync body state attribute for keyboard/automation verification
   useEffect(() => {
@@ -527,6 +527,10 @@ export default function App() {
             onSelectDistrict={handleSelectDistrict}
             onDismissOnboarding={handleDismissOnboarding}
             onToggleCommandTerminal={setShowCommandTerminal}
+            onEnterNearby={enterInterior}
+            onTouchLook={(dx,dy)=>{touchInputRef.current.lookX+=dx;touchInputRef.current.lookY+=dy;}}
+            onTouchJump={()=>{touchInputRef.current.jump=true;}}
+            onTouchInteract={()=>{touchInputRef.current.interact=true;}}
             onTouchInput={(moveX, moveZ, jump) => {
               touchInputRef.current.moveX = moveX;
               touchInputRef.current.moveZ = moveZ;
@@ -537,7 +541,7 @@ export default function App() {
         )}
 
         {gameState !== 'title' && !interiorDistrict && !activeDistrict && !showOnboarding && !showCommandTerminal && (
-          <div className="fixed bottom-24 right-4 z-20 pointer-events-auto">
+          <div className="fixed top-24 right-4 z-20 pointer-events-auto">
             <button type="button" className="rounded-lg border border-sky-500 bg-slate-950/95 px-4 py-2 text-xs font-bold" onClick={()=>{setCharacterOpen(v=>!v);setCameraPerspective('third');}}>Character Studio</button>
             {characterOpen&&<div className="mt-2 max-w-xs rounded-xl border border-slate-600 bg-slate-950/95 p-4 space-y-3 select-text">
               <div className="flex justify-between gap-4"><strong>Customize character</strong><button aria-label="Close character studio" onClick={()=>setCharacterOpen(false)}>✕</button></div>
