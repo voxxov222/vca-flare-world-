@@ -12,6 +12,7 @@ import { createRealisticEnvironment } from './realisticEnvironment';
 import { CITY_DISTRICTS, type CityDistrictMeta } from './districts';
 import type { DistrictId, AIAgentWorker } from '../domain/types';
 import { createLivingCitizens } from './livingCitizens';
+import { createHumanAvatar, DEFAULT_HUMAN, type HumanAppearance } from './humanAvatar';
 
 export interface SpatialPeer {
   id: string;
@@ -37,6 +38,8 @@ export interface GenesisCityCanvasProps {
   agents: AIAgentWorker[];
   onSelectAgent: (id: string) => void;
   avatarAccent: string;
+  avatarAppearance?: HumanAppearance;
+  suspended?:boolean;
   avatarSuit?: string;
   avatarArmor?: string;
   avatarHelmet?: 'standard'|'pilot'|'executive';
@@ -96,75 +99,11 @@ function createContactShadowTexture(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(canvas);
 }
 
-function buildCompositeAvatar(accentHex: number, shadowTex: THREE.CanvasTexture) {
-  const group = new THREE.Group();
-
-  const obsidianMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.72, metalness: 0.25 });
-  const armorMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.28, metalness: 0.85 });
-  const accentMat = new THREE.MeshStandardMaterial({
-    color: accentHex,
-    emissive: accentHex,
-    emissiveIntensity: 0.9,
-    roughness: 0.2,
-    metalness: 0.4,
-  });
-
-  // Contact shadow disc
-  const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.65, 20),
-    new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, opacity: 0.55, depthWrite: false }),
-  );
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.02;
-  group.add(shadow);
-
-  // Left & Right Legs (pivoted at hip)
-  const legGeo = new THREE.CapsuleGeometry(0.11, 0.52, 4, 8);
-  const leftLeg = new THREE.Mesh(legGeo, obsidianMat);
-  leftLeg.position.set(-0.18, 0.42, 0);
-  leftLeg.castShadow = true;
-  const rightLeg = new THREE.Mesh(legGeo, obsidianMat);
-  rightLeg.position.set(0.18, 0.42, 0);
-  rightLeg.castShadow = true;
-  group.add(leftLeg, rightLeg);
-
-  // Torso Jacket
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.23, 0.74, 8), obsidianMat);
-  torso.position.y = 1.1;
-  torso.castShadow = true;
-  group.add(torso);
-
-  // Metallic Shoulder Pauldron & Chest Trim
-  const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.22, 0.34), armorMat);
-  chestPlate.position.y = 1.32;
-  chestPlate.castShadow = true;
-  group.add(chestPlate);
-
-  // Glowing Spine/Chest Beacon
-  const coreLight = new THREE.Mesh(new THREE.OctahedronGeometry(0.1, 0), accentMat);
-  coreLight.position.set(0, 1.24, -0.19);
-  group.add(coreLight);
-
-  // Head & Visor
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 12), armorMat);
-  head.position.y = 1.72;
-  head.castShadow = true;
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.1, 0.16), accentMat);
-  visor.position.set(0, 1.74, -0.15);
-  group.add(head, visor);
-
-  // Articulated arms, boots and customizable helmet geometry.
-  const arms: THREE.Group[] = [];
-  for (const side of [-1,1]) {
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(.10,.48,4,8),obsidianMat);
-    const pivot = new THREE.Group(); pivot.position.set(side*.35,1.32,0);
-    arm.position.set(0,-.30,0); arm.rotation.z=side*.12;pivot.add(arm);
-    const cuff = new THREE.Mesh(new THREE.BoxGeometry(.21,.17,.23),armorMat);
-    cuff.position.set(side*.04,-.56,0);pivot.add(cuff);group.add(pivot);arms.push(pivot);
-    const boot=new THREE.Mesh(new THREE.BoxGeometry(.23,.16,.35),obsidianMat);
-    boot.position.set(side*.18,.10,-.06);group.add(boot);
-  }
-  return { group, leftLeg, rightLeg, torso, coreLight, obsidianMat, armorMat, accentMat, head, visor, arms };
+function buildCompositeAvatar(accentHex:number,shadowTex:THREE.CanvasTexture){
+  const tones=['#e1b696','#a66f51','#704a35','#c38d6c','#ebc6a8'];
+  const hair=['#362c24','#201d1b','#6d4c31','#5c4c40'];
+  const avatar=createHumanAvatar(accentHex,shadowTex,{...DEFAULT_HUMAN,skin:tones[accentHex%tones.length],hair:hair[accentHex%hair.length],hairStyle:accentHex%3===0?'long':'short'});
+  return avatar;
 }
 
 function buildCompositeDistrictBuilding(
@@ -340,6 +279,8 @@ export default function GenesisCityCanvas({
   agents,
   onSelectAgent,
   avatarAccent,
+  avatarAppearance,
+  suspended,
   avatarSuit,
   avatarArmor,
   avatarHelmet,
@@ -357,6 +298,8 @@ export default function GenesisCityCanvas({
     agents,
     onSelectAgent,
     avatarAccent,
+  avatarAppearance,
+  suspended,
   avatarSuit,
   avatarArmor,
   avatarHelmet,
@@ -375,6 +318,8 @@ export default function GenesisCityCanvas({
     agents,
     onSelectAgent,
     avatarAccent,
+  avatarAppearance,
+  suspended,
   avatarSuit,
   avatarArmor,
   avatarHelmet,
@@ -774,6 +719,7 @@ export default function GenesisCityCanvas({
 
     function tick() {
       if (disposed) return;
+      if(propsRef.current.suspended){lastTimeMs=performance.now();clearInputs();frameId=window.setTimeout(tick,160);return;}
       const nowMs = performance.now();
       const rawDt = Math.max(0.001, (nowMs - lastTimeMs) / 1000);
       lastTimeMs = nowMs;
@@ -806,13 +752,14 @@ export default function GenesisCityCanvas({
       citizens.sync(propsRef.current.agents,elapsed,mode==='paused'?0:dt,lightingMode,quality,player.group.position);
 
       const look=propsRef.current;
-      const nextCharacterKey=[look.avatarAccent,look.avatarSuit,look.avatarArmor,look.avatarHelmet].join('|');
+      const nextCharacterKey=JSON.stringify([look.avatarAccent,look.avatarSuit,look.avatarArmor,look.avatarHelmet,look.avatarAppearance]);
       if(nextCharacterKey!==characterKey){
-        player.accentMat.color.set(look.avatarAccent);player.accentMat.emissive.set(look.avatarAccent);
+        player.applyAppearance(look.avatarAppearance||DEFAULT_HUMAN);
+        player.accentMat.color.set(look.avatarAccent);player.accentMat.emissive.set(look.avatarAccent);player.accentMat.emissiveIntensity=.08;
         player.obsidianMat.color.set(look.avatarSuit||'#0f172a');player.armorMat.color.set(look.avatarArmor||'#cbd5e1');
         const style=look.avatarHelmet||'standard';
-        player.head.scale.set(style==='pilot'?1.2:1,style==='executive'?1.16:1,style==='pilot'?1.15:1);
-        player.visor.scale.set(style==='pilot'?1.3:style==='executive'?.75:1,style==='pilot'?1.6:style==='executive'?.6:1,1);
+        player.helmet.scale.set(style==='pilot'?.15:.136,style==='executive'?.18:.163,.127);
+        player.visor.scale.set(style==='pilot'?.12:.108,style==='pilot'?.06:style==='executive'?.028:.044,.025);
         characterKey=nextCharacterKey;
       }
 
@@ -958,9 +905,7 @@ export default function GenesisCityCanvas({
         for(let i=0;i<substeps;i++){const step=dt/substeps;playerVy-=20*step;player.group.position.y+=playerVy*step;if(player.group.position.y<=0){player.group.position.y=0;playerVy=0;isGrounded=true;}}
         stride=THREE.MathUtils.damp(stride,isGrounded?Math.min(1,moved/Math.max(dt,.001)/6):0,12,dt);
         const swing=Math.sin(walkDist*2.9)*.55*stride;
-        player.leftLeg.rotation.x=swing;player.rightLeg.rotation.x=-swing;
-        player.arms[0].rotation.x=-swing*.8;player.arms[1].rotation.x=swing*.8;
-        player.torso.rotation.z=Math.sin(walkDist*2.9)*.035*stride;
+        player.animate(swing,stride,elapsed);
 
         // Proximity district check
         let nearest: CityDistrictMeta | null = null;
