@@ -22,8 +22,8 @@ export function createHumanAvatar(accentHex:number,shadowTex?:THREE.Texture,appe
  const jacket=limb(torso,obsidianMat,0,.10,0,.225,.17,.49,1,.62);
  ellipsoid(torso,obsidianMat,0,.29,0,.235,.10,.143);
  const pelvis=ellipsoid(body,obsidianMat,0,.88,0,.175,.125,.12);
- const shirt=new THREE.Mesh(new THREE.PlaneGeometry(.16,.32),armorMat);shirt.position.set(0,.15,-.145);torso.add(shirt);
- const tie=new THREE.Mesh(new THREE.PlaneGeometry(.045,.23),accentMat);tie.position.set(0,.17,-.151);torso.add(tie);
+ const shirt=new THREE.Mesh(new THREE.PlaneGeometry(.16,.32),armorMat);shirt.rotation.y=Math.PI;shirt.position.set(0,.15,-.145);torso.add(shirt);
+ const tie=new THREE.Mesh(new THREE.PlaneGeometry(.045,.23),accentMat);tie.rotation.y=Math.PI;tie.position.set(0,.17,-.151);torso.add(tie);
  const lapels:THREE.Mesh[]=[];
  for(const side of [-1,1]){const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute([side*.07,.35,-.151,side*.16,.24,-.157,side*.025,.02,-.148],3));geo.computeVertexNormals();const mat=material(0x334054,.8);mat.side=THREE.DoubleSide;const m=new THREE.Mesh(geo,mat);torso.add(m);lapels.push(m);}
  const neck=limb(body,skin,0,1.48,0,.066,.072,.12);
