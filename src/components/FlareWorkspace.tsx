@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import InfrastructureStudio from './InfrastructureStudio';
 import { ExternalLink, RefreshCw, ShieldCheck, Wallet, Globe, Play, Square } from 'lucide-react';
 import { FLARE_NETWORKS, SMART_CONTRACT_BLUEPRINTS } from '../domain/flareCatalog';
 import { startGenieWorld, type GenieKeyInput, type GenieWorldController } from '../services/genieClient';
 import type { CorporatePassport, FlareNetworkSnapshot, FtsoPriceFeed } from '../domain/types';
 
 interface FlareWorkspaceProps {
-  initialTab?: 'network' | 'passport' | 'contracts' | 'genie';
+  initialTab?: 'network' | 'passport' | 'contracts' | 'genie' | 'infrastructure';
   passport: CorporatePassport;
   onUpdatePassport: (next: CorporatePassport) => void;
 }
@@ -15,7 +16,7 @@ export default function FlareWorkspace({
   passport,
   onUpdatePassport,
 }: FlareWorkspaceProps) {
-  const [tab, setTab] = useState<'network' | 'passport' | 'contracts' | 'genie'>(initialTab);
+  const [tab, setTab] = useState<'network' | 'passport' | 'contracts' | 'genie' | 'infrastructure'>(initialTab);
   const [network, setNetwork] = useState<'coston2' | 'mainnet'>('coston2');
   const [netSnapshot, setNetSnapshot] = useState<FlareNetworkSnapshot | null>(null);
   const [ftsoFeeds, setFtsoFeeds] = useState<FtsoPriceFeed[]>([]);
@@ -200,6 +201,7 @@ export default function FlareWorkspace({
         <div className="flex flex-wrap gap-1.5 bg-[#070b14] p-1 rounded-lg border border-slate-800">
           {[
             ['network', 'Live Network & FTSOv2'],
+            ['infrastructure', 'Infrastructure & API Studio'],
             ['passport', 'Corporate Passport'],
             ['contracts', 'Smart Contracts'],
             ['genie', 'Genie 4 World Portal'],
@@ -220,6 +222,7 @@ export default function FlareWorkspace({
         </div>
       </div>
 
+      {tab === 'infrastructure' && <InfrastructureStudio />}
       {tab === 'network' && (
         <div className="space-y-4 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-3 border border-slate-800 bg-[#0d1424] p-4 rounded-xl">
