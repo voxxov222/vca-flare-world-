@@ -702,11 +702,11 @@ export default function GenesisCityCanvas({
     let characterKey = '';
     let photoKey='';
     const faceMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.85});
-    const faceGeo=new THREE.PlaneGeometry(.35,.37,16,10);
-    const vertices=faceGeo.getAttribute('position');
-    for(let i=0;i<vertices.count;i++){const x=vertices.getX(i),y=vertices.getY(i);vertices.setXYZ(i,x,y,-.044*(x*x/.031+y*y/.035));}
+    const faceGeo=new THREE.SphereGeometry(1,32,20,Math.PI*.25,Math.PI*.5,Math.PI*.17,Math.PI*.66);
+    faceGeo.scale(.213,.234,.235);
+    // SphereGeometry's visible arc faces +Z; normalized patch UVs cover the portrait.
     faceGeo.computeVertexNormals();
-    const face=new THREE.Mesh(faceGeo,faceMat);face.rotation.y=Math.PI;face.position.set(0,1.73,-.225);face.visible=false;player.group.add(face);
+    const face=new THREE.Mesh(faceGeo,faceMat);face.rotation.y=Math.PI;face.position.set(0,1.72,-.017);face.visible=false;player.group.add(face);
     player.group.position.set(0, 0, 14);
     scene.add(player.group);
 

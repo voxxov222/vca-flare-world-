@@ -3,7 +3,7 @@ import { station, stops, districtNames, districtOf, districtColor } from './skyt
 
 type Point = { x:number; z:number };
 function sphere(p:Point) {
-  const r=Math.hypot(p.x,p.z), a=r/275*Math.PI*0.87;
+  const r=Math.hypot(p.x,p.z), a=r/275*Math.PI*0.62;
   return [Math.sin(a)*p.x/(r||1), -Math.sin(a)*p.z/(r||1), Math.cos(a)];
 }
 const sites=stops.map((_,i)=>sphere(station(i)));
