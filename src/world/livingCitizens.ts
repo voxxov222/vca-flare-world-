@@ -4,7 +4,7 @@ import { activityAt, citizenProfile, cityMinute, findCitizenPath, freePoint, has
 import { CITY_DISTRICTS } from './districts';
 import { moveWithCollision, dampAngle, type Obstacle, type Point2 } from './movement';
 
-type Body={group:THREE.Group;leftLeg:THREE.Object3D;rightLeg:THREE.Object3D;arms:THREE.Object3D[];accentMat:THREE.MeshStandardMaterial};
+type Body={group:THREE.Group;leftLeg:THREE.Object3D;rightLeg:THREE.Object3D;arms:THREE.Object3D[];accentMat:THREE.MeshStandardMaterial;animate?:(swing:number,stride:number,time:number)=>void};
 type Resident={body:Body;label:THREE.Sprite;labelKey:string;route:Point2[];state:string;stride:number;phase:number;goal:Point2;profileKey:string;retryAt:number};
 function labelTexture(name:string,activity:string){
   const canvas=document.createElement('canvas');canvas.width=512;canvas.height=128;
@@ -64,8 +64,8 @@ export function createLivingCitizens(scene:THREE.Scene,makeBody:(accent:number)=
       }
       r.phase+=moved*3.4;r.stride=THREE.MathUtils.damp(r.stride,Math.min(1,moved/Math.max(dt,.001)/2.6),9,dt);
       const swing=Math.sin(r.phase)*.42*r.stride;
-      r.body.leftLeg.rotation.x=swing;r.body.rightLeg.rotation.x=-swing;
-      r.body.arms[0].rotation.x=-swing*.8;r.body.arms[1].rotation.x=swing*.8;
+      if(r.body.animate)r.body.animate(swing,r.stride,elapsed);else{r.body.leftLeg.rotation.x=swing;r.body.rightLeg.rotation.x=-swing;r.body.arms[0].rotation.x=-swing*.8;r.body.arms[1].rotation.x=swing*.8;}
+      r.body.accentMat.emissiveIntensity=.08;
       const distance=Math.hypot(p.x-player.x,p.z-player.z);
       r.body.group.visible=quality!=='low'||distance<38;r.label.visible=distance<26;
     }
