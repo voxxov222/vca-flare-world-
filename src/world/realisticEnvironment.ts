@@ -36,9 +36,11 @@ export function createRealisticEnvironment(scene:THREE.Scene,existing:readonly S
  const soilTex=stoneTexture(918,'soil'),stoneTex=stoneTexture(725,'stone');
  const stone=standard(0xc2c9cc,.83);stone.map=stoneTex;
  const soil=standard(0x797e62,.98);soil.map=soilTex;
- const trunk:Instance[]=[],branches:Instance[]=[],crowns:Instance[]=[],shrubs:Instance[]=[],planters:Instance[]=[],flowers:Instance[]=[],pavers:Instance[]=[];
+ const trunk:Instance[]=[],branches:Instance[]=[],crowns:Instance[]=[],shrubs:Instance[]=[],planters:Instance[]=[],flowers:Instance[]=[];
  const foliagePalette=[0x476c37,0x65834a,0x365b38,0x73934d,0x547947];
+ const poolSites=[[-46,-35],[46,-35],[-47,36],[47,36]];
  const occupied=(x:number,z:number,r:number)=>[...existing,...obstacles].some(o=>Math.hypot(x-o.x,z-o.z)<o.radius+r+1.15);
+ const nearPool=(x:number,z:number,r:number)=>poolSites.some(([px,pz])=>Math.hypot(x-px,z-pz)<r+4.8);
  const nearRoute=(x:number,z:number)=>{
    if(Math.hypot(x,z)<14.5)return true;
    return CITY_DISTRICTS.some(d=>{
@@ -49,7 +51,7 @@ export function createRealisticEnvironment(scene:THREE.Scene,existing:readonly S
    });
  };
  function tree(x:number,z:number,s:number){
-  if(occupied(x,z,1.3*s)||nearRoute(x,z))return;
+  if(occupied(x,z,1.3*s)||nearRoute(x,z)||nearPool(x,z,1.3*s))return;
   const color=foliagePalette[Math.floor(rng()*foliagePalette.length)];
   const h=2.4*s;
   planters.push({x,y:.13,z,sx:2.4*s,sy:.26,sz:2.4*s});
@@ -72,7 +74,7 @@ export function createRealisticEnvironment(scene:THREE.Scene,existing:readonly S
  // Pocket gardens with stone edges, shrubs and color, all collision registered.
  for(let i=0;i<16;i++){
   const a=i*Math.PI/8+.13,r=39+(i%2)*10,x=Math.cos(a)*r,z=Math.sin(a)*r;
-  if(occupied(x,z,1.9)||nearRoute(x,z))continue;
+  if(occupied(x,z,1.9)||nearRoute(x,z)||nearPool(x,z,1.9))continue;
   planters.push({x,y:.16,z,sx:3.5,sy:.32,sz:3.5});
   plane(root,new THREE.CircleGeometry(1.55,24),soil,x,z,.33);
   for(let j=0;j<18;j++){const angle=rng()*Math.PI*2,rad=Math.sqrt(rng())*1.35,px=x+Math.cos(angle)*rad,pz=z+Math.sin(angle)*rad;shrubs.push({x:px,y:.53,z:pz,sx:.29,sy:.24,sz:.29,color:foliagePalette[j%5]});if(j%3===0)flowers.push({x:px,y:.75,z:pz,sx:.11,sy:.09,sz:.11,color:j%2?0xf2c5aa:0xd4d9ee});}
@@ -83,7 +85,7 @@ export function createRealisticEnvironment(scene:THREE.Scene,existing:readonly S
  const foliage=meshBatch(root,new THREE.IcosahedronGeometry(1,2),leaves,crowns,true);
  const hedge=meshBatch(root,new THREE.IcosahedronGeometry(1,1),shrubMat,shrubs,true);
  const bloom=meshBatch(root,new THREE.IcosahedronGeometry(1,1),standard(0xffffff,.9),flowers);
- meshBatch(root,new THREE.CylinderGeometry(1,1.06,1,24),stone,planters,true);
+ meshBatch(root,new THREE.CylinderGeometry(.5,.53,1,24),stone,planters,true);
  // Real street-scale curbs, drainage grates and crosswalk markings.
  const curb:Instance[]=[],drains:Instance[]=[],cross:Instance[]=[];
  for(const d of CITY_DISTRICTS){
@@ -101,7 +103,7 @@ export function createRealisticEnvironment(scene:THREE.Scene,existing:readonly S
  // Terraced reflecting pools on unused land; no change to the playable ground height.
  const waterMat=new THREE.MeshPhysicalMaterial({color:0x376e80,metalness:.28,roughness:.22,clearcoat:1,clearcoatRoughness:.08,envMapIntensity:1.1});
  const ripples:THREE.Mesh[]=[];
- for(const [x,z] of [[-46,-35],[46,-35],[-47,36],[47,36]]){
+ for(const [x,z] of poolSites){
   if(occupied(x,z,4.2)||nearRoute(x,z)||blocked(x,z,existing))continue;
   const basin=new THREE.Mesh(new THREE.CylinderGeometry(3.65,3.85,.42,48),stone);basin.position.set(x,.21,z);basin.castShadow=true;basin.receiveShadow=true;root.add(basin);
   plane(root,new THREE.CircleGeometry(3.35,48),waterMat,x,z,.432);
