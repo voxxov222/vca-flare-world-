@@ -6,6 +6,8 @@ import { GoogleGenAI, Type } from '@google/genai';
 import { createPublicClient, formatGwei, http, isAddress, isHex, verifyMessage } from 'viem';
 import { FLARE_NETWORKS } from './src/domain/flareCatalog.ts';
 
+import { infrastructureRouter, developerRouter } from './server/flareInfrastructure.ts';
+
 dotenv.config();
 
 const PORT = 3000;
@@ -90,7 +92,6 @@ function getFlareClient(network: 'coston2' | 'mainnet') {
 }
 
 const CONTRACT_REGISTRY_ADDRESS = '0xaD67FE66660Fb8dFE9d6b1b4240d8650e30F6019' as const;
-const COSTON2_FTSOV2_FALLBACK = '0x7BDE3Df0624114eDB3A67dFe6753e62f4e7c1d20' as const;
 
 const REGISTRY_ABI = [
   {
@@ -124,6 +125,9 @@ function toCryptoFeedId(pair: string): `0x${string}` {
 // ---------------------------------------------------------------------------
 // 1. Flare Network & FTSOv2 Live RPC Endpoints
 // ---------------------------------------------------------------------------
+app.use('/api/flare/infrastructure', infrastructureRouter);
+app.use('/api/v1', developerRouter);
+
 app.get('/api/flare/network', rateLimit(60), async (req, res) => {
   const network = req.query.network === 'mainnet' ? 'mainnet' : 'coston2';
   const { cfg, client } = getFlareClient(network);
@@ -136,7 +140,7 @@ app.get('/api/flare/network', rateLimit(60), async (req, res) => {
       network: cfg.id,
       chainId: cfg.chainId,
       nativeCurrency: cfg.nativeCurrency,
-      rpcUrl: cfg.rpcUrl,
+      rpcUrl: FLARE_NETWORKS[network].rpcUrl,
       blockNumber: blockNumber.toString(),
       gasPriceGwei: Number(formatGwei(gasPrice)).toFixed(3),
       fetchedAt: new Date().toISOString(),
@@ -162,20 +166,9 @@ app.get('/api/flare/ftso', rateLimit(60), async (req, res) => {
   const { client } = getFlareClient(network);
   const pairs = ['FLR/USD', 'BTC/USD', 'ETH/USD', 'XRP/USD'];
   try {
-    let ftsoAddress: `0x${string}` = COSTON2_FTSOV2_FALLBACK;
-    try {
-      const resolved = await client.readContract({
-        address: CONTRACT_REGISTRY_ADDRESS,
-        abi: REGISTRY_ABI,
-        functionName: 'getContractAddressByName',
-        args: ['FtsoV2'],
-      });
-      if (resolved && resolved !== '0x0000000000000000000000000000000000000000') {
-        ftsoAddress = resolved;
-      }
-    } catch {
-      // Fall back to verified Coston2 FtsoV2 address if registry lookup reverts
-    }
+    if (await client.getChainId() !== FLARE_NETWORKS[network].chainId) throw new Error('RPC chain mismatch');
+    const ftsoAddress = await client.readContract({ address: CONTRACT_REGISTRY_ADDRESS, abi: REGISTRY_ABI, functionName: 'getContractAddressByName', args: ['FtsoV2'] });
+    if (/^0x0{40}$/i.test(ftsoAddress)) throw new Error('FTSO registry entry unavailable');
 
     const nowSec = Math.floor(Date.now() / 1000);
     const feeds = await Promise.all(
@@ -625,7 +618,10 @@ app.get('/api/openapi.json', (_req, res) => {
       version: '1.0.0',
       description: 'Backend APIs for AI business validation, Canada/US formation workflows, Flare Coston2/Mainnet RPC & FTSOv2, Genie 4 ephemeral tokens, and spatial presence.',
     },
+    components: { securitySchemes: { developerKey: { type: 'apiKey', in: 'header', name: 'X-API-Key' } } },
     paths: {
+      '/api/flare/infrastructure/status': { get: { summary: 'Chain-checked infrastructure and protocol registry status' } },
+      ...Object.fromEntries(['network', 'price', 'receipt', 'balance'].map(name => ['/api/v1/'+name, { get: { summary: 'Developer API: '+name, security: [{ developerKey: [] }] } }])),
       '/api/flare/network': { get: { summary: 'Live Flare Coston2/Mainnet block & gas telemetry' } },
       '/api/flare/ftso': { get: { summary: 'Live FTSOv2 on-chain price feeds' } },
       '/api/flare/verify-wallet': { post: { summary: 'Verify EVM wallet ownership signature' } },
