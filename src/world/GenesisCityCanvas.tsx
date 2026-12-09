@@ -83,6 +83,51 @@ function createRoadTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function createPlazaPaving(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 1024;
+  const ctx = canvas.getContext('2d')!;
+  ctx.translate(512, 512);
+  ctx.fillStyle = '#34404a';
+  ctx.fillRect(-512, -512, 1024, 1024);
+  // RingGeometry maps its outer radius to half the texture width.
+  for (let course = 0; course < 14; course++) {
+    const inner = 232 + course * 21;
+    const count = Math.round(inner * Math.PI * 2 / 54);
+    const step = Math.PI * 2 / count;
+    for (let i = 0; i < count; i++) {
+      const start = (i + (course % 2) / 2) * step;
+      const end = start + step;
+      const tone = 90 + ((i * 17 + course * 11) % 24);
+      ctx.fillStyle = `rgb(${tone},${tone + 7},${tone + 12})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, inner + 20, start, end - 1 / inner);
+      ctx.arc(0, 0, inner, end - 1 / inner, start, true);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  for (const radius of [247, 490]) {
+    ctx.strokeStyle = '#a19474';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 32; i++) {
+    ctx.save();
+    ctx.rotate(i * Math.PI / 16);
+    ctx.fillStyle = '#454d51';
+    ctx.fillRect(465, -15, 12, 30);
+    ctx.fillStyle = '#22292b';
+    for (let y = -12; y < 14; y += 4) ctx.fillRect(467, y, 8, 2);
+    ctx.restore();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
 function createContactShadowTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 128;
@@ -525,10 +570,12 @@ export default function GenesisCityCanvas({
     scene.add(ground);
 
     // Central Plaza Ring (offset cleanly above roads at Y=0.045 to avoid Z-fighting)
+    const plazaPaving = createPlazaPaving();
+    plazaPaving.anisotropy = roadTex.anisotropy;
     const plazaDisc = new THREE.Mesh(
       new THREE.RingGeometry(11, 24, 48),
       new THREE.MeshStandardMaterial({
-        color: 0x13203d,
+        map: plazaPaving,
         roughness: 0.74,
         metalness: 0.22,
         polygonOffset: true,
