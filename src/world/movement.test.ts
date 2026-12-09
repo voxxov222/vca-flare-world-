@@ -5,6 +5,6 @@ const obstacle={x:0,z:0,radius:2,height:10};
 test('free movement retains displacement',()=>{const p=moveWithCollision({x:5,z:5},{x:2,z:-1},[obstacle]);assert.ok(Math.abs(p.x-7)<1e-8);assert.ok(Math.abs(p.z-4)<1e-8);});
 test('swept movement cannot tunnel through buildings',()=>{const p=moveWithCollision({x:-5,z:0},{x:10,z:0},[obstacle]);assert.ok(p.x<=-2.32);assert.equal(p.z,0);});
 test('movement slides instead of freezing against a wall',()=>{const p=moveWithCollision({x:-2.5,z:0},{x:1,z:2},[obstacle]);assert.ok(p.z>1.5);assert.equal(blocked(p.x,p.z,[obstacle]),false);});
-test('world boundary applies to all movement',()=>{const p=moveWithCollision({x:94,z:0},{x:8,z:0},[]);assert.ok(p.x<=94.68);});
+test('world boundary applies to all movement',()=>{const p=moveWithCollision({x:270,z:0},{x:8,z:0},[]);assert.ok(p.x<=272.68);assert.ok(p.x>270);});
 test('camera retracts at building and remains free above roof',()=>{assert.ok(cameraFraction({x:-5,y:2,z:0},{x:5,y:2,z:0},[obstacle])<.5);assert.equal(cameraFraction({x:-5,y:20,z:0},{x:5,y:20,z:0},[obstacle]),1);});
 test('rotation uses shortest wraparound',()=>{const angle=dampAngle(Math.PI-.05,-Math.PI+.05,10,.1);assert.ok(angle>Math.PI-.05&&angle<Math.PI+.05);});
