@@ -163,6 +163,17 @@ export default function App() {
   const [showMinimap, setShowMinimap] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showCommandTerminal, setShowCommandTerminal] = useState(false);
+  const [characterOpen,setCharacterOpen]=useState(false);
+  const [character,setCharacter]=useState(()=>{
+    const defaults={accent:'#38bdf8',suit:'#0f172a',armor:'#cbd5e1',helmet:'standard' as 'standard'|'pilot'|'executive'};
+    try {
+      const raw=JSON.parse(localStorage.getItem('genesis_character_v1')||'null');
+      if(!raw)return defaults;
+      const color=(v:unknown,f:string)=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)?v:f;
+      return {accent:color(raw.accent,defaults.accent),suit:color(raw.suit,defaults.suit),armor:color(raw.armor,defaults.armor),helmet:raw.helmet==='pilot'?'pilot' as const:raw.helmet==='executive'?'executive' as const:'standard' as const};
+    }catch{return defaults;}
+  });
+  useEffect(()=>{try{localStorage.setItem('genesis_character_v1',JSON.stringify(character));}catch{}},[character]);
 
   // Firebase Auth & Sync State
   const [user, setUser] = useState<User | null>(null);
@@ -384,7 +395,7 @@ export default function App() {
           x,
           z,
           district: activeDistrict ?? nearDistrict?.id ?? 'plaza',
-          accent: '#38bdf8',
+          accent: character.accent,
         }),
       })
         .then((r) => (r.ok ? r.json() : null))
@@ -393,7 +404,7 @@ export default function App() {
         })
         .catch(() => {});
     },
-    [peerSessionId, user, workspace.intake.proposedName, activeDistrict, nearDistrict],
+    [peerSessionId, user, workspace.intake.proposedName, activeDistrict, nearDistrict, character.accent],
   );
 
   const handleSignIn = useCallback(async () => {
@@ -450,7 +461,10 @@ export default function App() {
           onNearDistrictChange={setNearDistrict}
           onPlayerMove={handlePlayerMove}
           peers={peers}
-          avatarAccent="#38bdf8"
+          avatarAccent={character.accent}
+          avatarSuit={character.suit}
+          avatarArmor={character.armor}
+          avatarHelmet={character.helmet}
           touchInputRef={touchInputRef}
         />
 
@@ -506,6 +520,19 @@ export default function App() {
             }}
             onRestartOnboarding={() => setShowOnboarding(true)}
           />
+        )}
+
+        {gameState !== 'title' && !activeDistrict && !showOnboarding && !showCommandTerminal && (
+          <div className="fixed bottom-24 right-4 z-20 pointer-events-auto">
+            <button type="button" className="rounded-lg border border-sky-500 bg-slate-950/95 px-4 py-2 text-xs font-bold" onClick={()=>{setCharacterOpen(v=>!v);setCameraPerspective('third');}}>Character Studio</button>
+            {characterOpen&&<div className="mt-2 max-w-xs rounded-xl border border-slate-600 bg-slate-950/95 p-4 space-y-3 select-text">
+              <div className="flex justify-between gap-4"><strong>Customize character</strong><button aria-label="Close character studio" onClick={()=>setCharacterOpen(false)}>✕</button></div>
+              <p className="text-xs text-slate-400">Changes apply to your 3D avatar immediately and save on this device.</p>
+              {(['accent','suit','armor'] as const).map(field=><label key={field} className="flex justify-between capitalize">{field}<input type="color" value={character[field]} onChange={e=>setCharacter(v=>({...v,[field]:e.target.value}))}/></label>)}
+              <label className="block">Helmet style<select value={character.helmet} onChange={e=>setCharacter(v=>({...v,helmet:e.target.value as typeof v.helmet}))} className="block w-full mt-1 bg-slate-900 rounded p-2"><option value="standard">Genesis standard</option><option value="pilot">Pilot</option><option value="executive">Executive</option></select></label>
+              <button className="text-sky-300 text-xs" onClick={()=>setCharacter({accent:'#38bdf8',suit:'#0f172a',armor:'#cbd5e1',helmet:'standard'})}>Restore default</button>
+            </div>}
+          </div>
         )}
 
         {/* District Workspace Modal */}
@@ -697,6 +724,7 @@ export default function App() {
                   <HeadquartersWorkspace
                     agents={workspace.aiAgents}
                     tasks={workspace.agentTasks}
+                    onSaveAgent={(agent) => setWorkspace(prev => ({...prev, aiAgents: prev.aiAgents.some(a=>a.id===agent.id) ? prev.aiAgents.map(a=>a.id===agent.id?agent:a) : [agent,...prev.aiAgents].slice(0,20)}))}
                     onSaveTask={(task) =>
                       setWorkspace((prev) => ({
                         ...prev,
