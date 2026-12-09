@@ -9,7 +9,8 @@ import { createCinematicEnvironment, detailDistrict } from './cinematicEnvironme
 import { moveWithCollision, cameraFraction, dampAngle, blocked } from './movement';
 import { createStreetLife } from './streetLife';
 import { CITY_DISTRICTS, type CityDistrictMeta } from './districts';
-import type { DistrictId } from '../domain/types';
+import type { DistrictId, AIAgentWorker } from '../domain/types';
+import { createLivingCitizens } from './livingCitizens';
 
 export interface SpatialPeer {
   id: string;
@@ -32,6 +33,8 @@ export interface GenesisCityCanvasProps {
   onNearDistrictChange: (district: CityDistrictMeta | null) => void;
   onPlayerMove?: (x: number, z: number) => void;
   peers: SpatialPeer[];
+  agents: AIAgentWorker[];
+  onSelectAgent: (id: string) => void;
   avatarAccent: string;
   avatarSuit?: string;
   avatarArmor?: string;
@@ -333,6 +336,8 @@ export default function GenesisCityCanvas({
   onNearDistrictChange,
   onPlayerMove,
   peers,
+  agents,
+  onSelectAgent,
   avatarAccent,
   avatarSuit,
   avatarArmor,
@@ -348,6 +353,8 @@ export default function GenesisCityCanvas({
     dayNightMode,
     hqLevel,
     peers,
+    agents,
+    onSelectAgent,
     avatarAccent,
   avatarSuit,
   avatarArmor,
@@ -364,6 +371,8 @@ export default function GenesisCityCanvas({
     dayNightMode,
     hqLevel,
     peers,
+    agents,
+    onSelectAgent,
     avatarAccent,
   avatarSuit,
   avatarArmor,
@@ -633,6 +642,7 @@ export default function GenesisCityCanvas({
 
     // Remote Multiplayer Peer Avatars Pool
     const peerMeshes = new Map<string, ReturnType<typeof buildCompositeAvatar>>();
+    const citizens=createLivingCitizens(scene,accent=>buildCompositeAvatar(accent,shadowTex),obstacles);
 
     // Input & Physics State
     const keys = new Set<string>();
@@ -666,8 +676,10 @@ export default function GenesisCityCanvas({
       if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
       if (e.code==='Space'&&!e.repeat) jumpQueued=true;
       keys.add(e.code);
-      if (e.code === 'KeyE' && propsRef.current.gameState === 'playing' && lastNearestId) {
-        propsRef.current.onSelectDistrict(lastNearestId);
+      if (e.code === 'KeyE' && !e.repeat && propsRef.current.gameState === 'playing') {
+        const agent=citizens.nearest(player.group.position);
+        if(agent)propsRef.current.onSelectAgent(agent);
+        else if(lastNearestId)propsRef.current.onSelectDistrict(lastNearestId);
       }
     };
 
@@ -713,11 +725,15 @@ export default function GenesisCityCanvas({
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
 
-      const hits = raycaster.intersectObjects(clickables, true);
+      const hits = raycaster.intersectObjects([...clickables,...citizens.clickables()], true);
       if (hits.length > 0) {
         let obj: THREE.Object3D | null = hits[0].object;
-        while (obj && !obj.userData.districtId) {
+        while (obj && !obj.userData.districtId && !obj.userData.agentId) {
           obj = obj.parent;
+        }
+        if(obj?.userData.agentId){
+          propsRef.current.onSelectAgent(obj.userData.agentId as string);
+          return;
         }
         if (obj?.userData.districtId) {
           propsRef.current.onSelectDistrict(obj.userData.districtId as DistrictId);
@@ -815,6 +831,7 @@ export default function GenesisCityCanvas({
       cinematic.update(elapsed, lightingMode, quality, isSoftwareGl);
       if (mode!==previousMode) {clearInputs();clickMoveTarget=null;previousMode=mode;}
       street.update(elapsed,quality,clickMoveTarget);
+      citizens.sync(propsRef.current.agents,elapsed,mode==='paused'?0:dt,lightingMode,quality,player.group.position);
 
       const look=propsRef.current;
       const nextCharacterKey=[look.avatarAccent,look.avatarSuit,look.avatarArmor,look.avatarHelmet].join('|');
@@ -1059,6 +1076,7 @@ export default function GenesisCityCanvas({
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
+      citizens.dispose();
       bloom?.dispose();
       outputPass?.dispose();
       composer?.dispose();
