@@ -48,31 +48,29 @@ function createRoadTexture(): THREE.CanvasTexture {
   ctx.fillStyle = '#0c1220';
   ctx.fillRect(0, 0, 512, 512);
 
-  // Subtle architectural grid lines
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
-  ctx.lineWidth = 2;
-  for (let i = 0; i <= 512; i += 64) {
-    ctx.beginPath();
-    ctx.moveTo(i, 0);
-    ctx.lineTo(i, 512);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(0, i);
-    ctx.lineTo(512, i);
-    ctx.stroke();
+  // Procedural slate paving: staggered slabs, seams and micro-aggregate.
+  const rand = (i: number) => ((Math.imul(i + 73, 2654435761) >>> 0) % 1000) / 1000;
+  for (let row = -1; row < 8; row++) {
+    for (let col = -1; col < 8; col++) {
+      const x = col * 96 + (row % 2 === 0 ? 0 : 48);
+      const y = row * 64;
+      const shade = 23 + Math.floor(rand(row * 31 + col) * 10);
+      ctx.fillStyle = `rgb(${shade}, ${shade + 7}, ${shade + 14})`;
+      ctx.fillRect(x + 1, y + 1, 94, 62);
+      ctx.fillStyle = 'rgba(190,215,230,0.08)';
+      ctx.fillRect(x + 2, y + 2, 92, 1);
+    }
   }
-
-  // Subtle micro-grain noise
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.025)';
-  for (let i = 0; i < 600; i++) {
-    ctx.fillRect((i * 73) % 512, (i * 137) % 512, 2, 2);
+  for (let i = 0; i < 7500; i++) {
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.08)';
+    ctx.fillRect(Math.floor(rand(i*2)*512), Math.floor(rand(i*2+1)*512), 1, 1);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(28, 28);
+  tex.repeat.set(56, 56);
   return tex;
 }
 
@@ -864,8 +862,8 @@ export default function GenesisCityCanvas({
 
       if (mode === 'title') {
         // Live World Camera Tour flyover framed cleanly above southern plaza
-        const flyAngle = 0.25 + elapsed * 0.12;
-        _vec3A.set(Math.sin(flyAngle) * 48, 28 + Math.sin(elapsed * 0.3) * 2, Math.cos(flyAngle) * 48);
+        const flyAngle = 0.25 + elapsed * 0.075;
+        _vec3A.set(Math.sin(flyAngle) * 60, 32 + Math.sin(elapsed * 0.20) * 5, Math.cos(flyAngle) * 60);
         camera.position.lerp(_vec3A, 1 - Math.exp(-3 * dt));
         camera.lookAt(-4, 7, -15);
       } else if (mode === 'playing') {
