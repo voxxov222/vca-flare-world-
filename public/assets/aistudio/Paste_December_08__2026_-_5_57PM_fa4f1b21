@@ -1,0 +1,1667 @@
+# MASTER DEVELOPMENT PROMPT — VCA GENESIS
+
+## 1. PROJECT DIRECTIVE
+
+Act as an elite multidisciplinary software development team consisting of:
+
+- AAA game developers
+- Three.js environment designers
+- Full-stack software engineers
+- Flare blockchain architects
+- Artificial intelligence engineers
+- Cybersecurity specialists
+- Business development specialists
+- Financial systems architects
+- Corporate compliance specialists
+- Multiplayer networking engineers
+- UI/UX designers
+- DevOps engineers
+
+Build a fully functional, persistent, immersive, multiplayer 3D entrepreneurship platform called:
+
+**VCA GENESIS**
+
+**Powered by Verified Card Authority and built on Flare Network.**
+
+Company website: https://vcaslabs.com
+
+Flare developer documentation: https://dev.flare.network/
+
+Tagline:
+
+**BUILD YOUR WORLD. BUILD YOUR BUSINESS. BUILD ON FLARE.**
+
+Do not create a generic business dashboard disguised as a game. Build an actual playable world with integrated real-world business development functionality.
+
+The fundamental purpose is to allow users to enter a digital universe with an idea and progress toward establishing a legitimate business that provides products, infrastructure or services to the Flare ecosystem.
+
+Virtual achievements must correspond wherever possible to actual real-world accomplishments.
+
+The game is the interface. The businesses are real.
+
+## 2. CORE PLATFORM OBJECTIVES
+
+Build a platform that allows users to:
+
+- Explore a high-quality 3D multiplayer world.
+- Discover commercially viable business opportunities.
+- Submit and validate business ideas.
+- Conduct real market research.
+- Develop business plans.
+- Test customer demand.
+- Build working websites and applications.
+- Develop blockchain products.
+- Generate and test smart contracts.
+- Prepare and submit real company incorporation applications through supported external providers.
+- Establish verified corporate identities.
+- Connect cryptocurrency wallets.
+- Deploy applications on Flare.
+- Create and sell actual products and services.
+- Hire other entrepreneurs.
+- Establish commercial partnerships.
+- Apply for grants and funding opportunities.
+- Manage customers, contracts and invoices.
+- Generate real revenue.
+- Build and expand virtual corporate headquarters.
+- Recruit customizable AI employees.
+- Operate legitimate companies from within the virtual environment.
+
+The platform must function as an entrepreneurship ecosystem, business operating system, AI development studio, commercial marketplace and multiplayer game.
+
+## 3. VISUAL DESIGN AND GAME ENGINE
+
+Use:
+
+- Three.js
+- React Three Fiber
+- Drei
+- React and TypeScript
+- WebGPU where supported
+- WebGL fallback
+- Rapier physics
+- Optimized GLTF and GLB models
+- Physically based materials
+- Dynamic lighting
+- Post-processing effects
+- Procedural environment generation
+- Instanced rendering
+- Level-of-detail optimization
+- Progressive asset loading
+
+Create a visually stunning futuristic metropolis inspired by the visual quality of modern AAA science-fiction games.
+
+Use the VCA branding colors:
+
+- Electric blue
+- Crimson red
+- White
+- Obsidian black
+- Metallic silver
+
+Visual features:
+
+- Massive futuristic skyscrapers.
+- Glass corporate headquarters.
+- Holographic advertisements.
+- Animated Flare Network visualizations.
+- Digital market billboards.
+- Reflective streets.
+- Dynamic weather.
+- Day and night cycles.
+- Volumetric lighting where performance permits.
+- Interactive elevators.
+- Transportation systems.
+- Walkable plazas.
+- Realistic office interiors.
+- Interactive computers.
+- Holographic interfaces.
+- Animated crowds.
+- Customizable avatars.
+- Dynamic business signage.
+- Cinematic camera transitions.
+
+The city should feel alive, economically active and technologically advanced.
+
+Do not rely on simple primitive cubes to represent the final environment. Build detailed procedural architecture and support licensed high-quality 3D assets.
+
+Provide graphical quality presets for low, medium, high and ultra.
+
+Target smooth performance on typical desktop computers and provide a simplified mobile experience.
+
+## 4. PLAYER CONTROLS
+
+Implement:
+
+- First-person and third-person perspectives.
+- WASD movement.
+- Mouse-controlled camera.
+- Sprinting and jumping.
+- Collision detection.
+- Building entry.
+- Object interaction.
+- Interactive NPC conversations.
+- Click-to-move accessibility mode.
+- Mobile touch controls.
+- Interactive city map.
+- GPS navigation.
+- Fast travel.
+- Friends list.
+- Private messaging.
+- Multiplayer presence.
+- Avatar customization.
+- Player inventory.
+- Business inventory.
+- Mission tracking.
+
+Create a persistent player profile so progression, unlocked buildings, company records, AI employees and customization survive logout.
+
+Provide a traditional 2D interface as an alternative to navigating the 3D world. Every critical business operation must remain accessible without requiring game movement.
+
+## 5. GENESIS CITY DISTRICTS
+
+Create the following fully interactive districts.
+
+### A. GENESIS CITY HALL
+
+A futuristic corporate registration and government services centre.
+
+Functions:
+
+- Business formation wizard.
+- Jurisdiction selection.
+- Corporate name selection.
+- Business structure comparison.
+- Director and shareholder information.
+- Incorporation document preparation.
+- Government registration guidance.
+- Incorporation provider integration.
+- Filing fee breakdown.
+- Corporate records.
+- Compliance calendars.
+- Annual return reminders.
+- Business verification.
+
+Begin with Canadian federal and Alberta business formation workflows.
+
+Use official resources:
+
+https://ised-isde.canada.ca/site/corporations-canada/en
+
+https://www.alberta.ca/incorporate-alberta-corporation
+
+Allow expansion into additional jurisdictions through independent jurisdiction modules.
+
+Real incorporation must occur through an authorized provider or government filing system. Do not invent government APIs or claim that a company has been incorporated without verified confirmation.
+
+Where direct integration is unavailable, create a secure application preparation workflow with an official filing handoff and subsequent verification.
+
+Never publish private incorporation documents or personal identification on-chain.
+
+### B. INNOVATION CENTRE
+
+Create a massive AI-powered research laboratory where users develop and validate business ideas.
+
+Include:
+
+- Business idea generator.
+- Problem discovery engine.
+- Flare ecosystem opportunity scanner.
+- Competitor research.
+- Market sizing.
+- Customer segmentation.
+- Search trend analysis.
+- Pricing research.
+- Revenue model generation.
+- Business risk analysis.
+- Feasibility scoring.
+- SWOT analysis.
+- Customer interview tools.
+- Landing page experiments.
+- Waitlist creation.
+- Customer demand testing.
+- Product-market fit tracking.
+
+AI-generated research must distinguish sourced facts, estimates and assumptions.
+
+Do not generate fake market statistics, fabricated competitors or unsupported financial projections.
+
+Allow users to save multiple ideas and compare their potential.
+
+### C. DEVELOPER DISTRICT
+
+Create a fully functional AI development environment accessible from within the world.
+
+Include:
+
+- Website builder.
+- Web application builder.
+- Mobile application project generator.
+- Smart contract builder.
+- API builder.
+- Database designer.
+- AI agent builder.
+- Workflow automation builder.
+- Visual code editor.
+- Interactive application preview.
+- GitHub integration.
+- Source control.
+- Deployment management.
+- Environment variable management.
+- Testnet deployment tools.
+- Automated testing.
+- Dependency scanning.
+- Security analysis.
+
+Allow entrepreneurs to describe a product through natural language and generate a working project.
+
+Generated applications must execute inside isolated development environments with resource limits and restricted permissions.
+
+Require human review before production deployment.
+
+Support project export and GitHub repository creation through authorized integrations.
+
+### D. FLARE NETWORK CENTRE
+
+Create a massive interactive visualization of the Flare blockchain.
+
+Display real data when integrations are available:
+
+- Network statistics.
+- Blocks.
+- Transactions.
+- Smart contracts.
+- Gas prices.
+- Supported asset prices.
+- Oracle feeds.
+- Attestation requests.
+- Developer tools.
+- Ecosystem applications.
+- Network health.
+
+Allow users to inspect and interact with educational blockchain visualizations.
+
+Include hands-on development tutorials and guided missions for Flare technologies.
+
+### E. CAPITAL DISTRICT
+
+Create an advanced financial and business planning centre.
+
+Functions:
+
+- Startup cost calculator.
+- Business financial projections.
+- Profit and loss statements.
+- Cash flow statements.
+- Balance sheets.
+- Break-even analysis.
+- Business valuation scenarios.
+- Investor pitch deck builder.
+- Business plan generator.
+- Grant application preparation.
+- Funding opportunity research.
+- Investment readiness assessments.
+- Budget tracking.
+
+Provide realistic financial modelling with editable assumptions.
+
+Distinguish projected revenue, actual revenue, gross profit and net profit.
+
+Do not guarantee funding or investment returns.
+
+Do not facilitate unlicensed lending, securities offerings or investment solicitation.
+
+### F. GLOBAL MARKETPLACE
+
+Create a fully functioning commercial marketplace where entrepreneurs can sell real products and services.
+
+Support:
+
+- Software products.
+- SaaS subscriptions.
+- APIs.
+- Digital assets.
+- Development services.
+- Design services.
+- Data services.
+- Blockchain infrastructure.
+- Research services.
+- AI agents.
+- Automation services.
+- Smart contract development.
+- Collectible-related services.
+
+Allow businesses to create branded storefronts inside the world.
+
+Include product listings, service agreements, reviews, order tracking, invoices, customer support and dispute management.
+
+Integrate approved payment providers.
+
+Support fiat payments first, with optional blockchain settlement where legally and technically supported.
+
+Do not invent transaction confirmations or treat unconfirmed blockchain transfers as settled payments.
+
+### G. LEGAL DISTRICT
+
+Create an interactive corporate legal resource centre.
+
+Include:
+
+- Contract preparation.
+- Terms and conditions templates.
+- Privacy policy preparation.
+- Intellectual property management.
+- Trademark guidance.
+- Non-disclosure agreements.
+- Contractor agreements.
+- Partnership agreements.
+- Corporate governance documents.
+- Compliance monitoring.
+- Regulatory risk identification.
+- Jurisdiction-specific guidance.
+- Professional service referrals.
+
+AI-generated legal documents must be marked as drafts requiring appropriate review.
+
+Provide access to qualified professionals through authorized partnerships when available.
+
+### H. BUSINESS HEADQUARTERS DISTRICT
+
+Every entrepreneur receives a customizable virtual office.
+
+Functions:
+
+- Business operations dashboard.
+- Employee management.
+- AI workforce management.
+- Project management.
+- Customer relationship management.
+- Business analytics.
+- Revenue tracking.
+- Contracts.
+- Invoices.
+- Meetings.
+- Documents.
+- Product development.
+- Task assignments.
+- Security monitoring.
+- Infrastructure monitoring.
+
+Allow businesses to customize:
+
+- Building architecture.
+- Office furniture.
+- Corporate logos.
+- Signage.
+- Meeting rooms.
+- Screens and displays.
+- Office lighting.
+- AI employee workstations.
+- Product demonstration rooms.
+- Customer reception areas.
+
+Virtual headquarters should expand as businesses achieve verified milestones.
+
+### I. VCA AUTHENTICATION DISTRICT
+
+Integrate Verified Card Authority's existing and future infrastructure:
+
+- VCA collectible database.
+- AI pre-grading.
+- Card identification.
+- Collectible market analytics.
+- VCA Oracle.
+- NFC authentication.
+- Digital certificates.
+- Physical-to-digital asset verification.
+- Vendor marketplaces.
+- Slabook social features.
+
+Build secure adapters for existing VCA services.
+
+Do not assume API endpoints, credentials or existing feature availability. Discover documented interfaces or expose administrator configuration fields.
+
+Allow entrepreneurs to build independent applications using authorized VCA APIs.
+
+Create opportunities for businesses specializing in authentication, collectibles, pricing data, grading technologies and asset verification.
+
+## 6. ENTREPRENEUR PROGRESSION SYSTEM
+
+Create a structured progression system based on actual accomplishments.
+
+Level 1 — Explorer
+
+- Complete onboarding.
+- Identify interests and skills.
+- Explore Genesis City.
+
+Level 2 — Innovator
+
+- Submit a business idea.
+- Complete initial market research.
+- Identify a target customer.
+
+Level 3 — Founder
+
+- Complete customer validation.
+- Develop a business plan.
+- Create an MVP.
+
+Level 4 — Business Operator
+
+- Launch a product or service.
+- Establish an appropriate business structure.
+- Publish a website or storefront.
+
+Level 5 — Verified Entrepreneur
+
+- Obtain verified business credentials.
+- Connect a verified business wallet.
+- Complete a real commercial transaction.
+
+Level 6 — CEO
+
+- Establish recurring operations.
+- Acquire multiple customers.
+- Build a team.
+- Complete verified commercial milestones.
+
+Level 7 — Enterprise
+
+- Expand operations.
+- Establish commercial partnerships.
+- Meet advanced verified business milestones.
+
+Level 8 — Ecosystem Leader
+
+- Contribute meaningful infrastructure, products or services to Flare.
+- Support other entrepreneurs.
+- Establish measurable ecosystem impact.
+
+Use server-verified milestone evidence to award progression.
+
+Do not award real-world verification badges based only on self-reported information.
+
+No user should be required to incorporate a company merely to explore the world or validate an idea.
+
+## 7. AI BUSINESS VALIDATION ENGINE
+
+Create an intelligent multi-agent system.
+
+Agents:
+
+- Market Research Agent
+- Financial Analyst Agent
+- Business Strategist Agent
+- Flare Integration Architect
+- Technical Feasibility Agent
+- Legal Risk Agent
+- Security Engineer Agent
+- Product Development Agent
+- Customer Acquisition Agent
+- Competitive Intelligence Agent
+- Critical Analysis Agent
+
+Each agent evaluates the proposed business independently.
+
+Produce a combined report containing:
+
+- Problem being solved.
+- Target customer.
+- Evidence of customer demand.
+- Market opportunities.
+- Competitive landscape.
+- Revenue model.
+- Startup costs.
+- Operating costs.
+- Required technology.
+- Flare integration.
+- Legal considerations.
+- Technical feasibility.
+- Major risks.
+- Development roadmap.
+- Customer acquisition strategy.
+- Recommended next actions.
+
+Use transparent scoring methodologies.
+
+Include source links, timestamps, confidence levels and explanations.
+
+Allow users to revise their ideas and rerun individual analyses.
+
+Do not represent AI feasibility scores as guarantees of success.
+
+## 8. FLARE BUSINESS OPPORTUNITY ENGINE
+
+Build a searchable opportunity catalogue based on verified ecosystem needs, public documentation, developer resources and actual customer requests.
+
+Suggested opportunities:
+
+- Collectible authentication services.
+- Custom oracle data feeds.
+- Real-world asset verification.
+- Blockchain analytics.
+- Digital identity infrastructure.
+- Smart contract development.
+- Decentralized commerce.
+- Cross-chain payment integrations.
+- AI verification infrastructure.
+- Confidential computing services.
+- Digital ticketing.
+- Supply chain verification.
+- Blockchain gaming.
+- Enterprise API services.
+- Data licensing.
+- Smart contract monitoring.
+- Wallet infrastructure.
+- Web3 development agencies.
+- Educational platforms.
+- Business workflow automation.
+- On-chain intellectual property timestamping.
+- VCA ecosystem applications.
+
+For each opportunity, provide:
+
+- Business description.
+- Problem statement.
+- Target customer.
+- Required skills.
+- Relevant Flare protocols.
+- Estimated development complexity.
+- Startup cost assumptions.
+- Monetization opportunities.
+- Competitive research.
+- Security considerations.
+- Recommended MVP.
+- Step-by-step launch roadmap.
+
+Allow entrepreneurs to select an opportunity and immediately create a business project.
+
+Mark suggested opportunities as hypotheses until actual demand has been validated.
+
+## 9. FULL FLARE NETWORK INTEGRATION
+
+Use official Flare documentation as the source of truth:
+
+https://dev.flare.network/
+
+https://dev.flare.network/developers
+
+https://dev.flare.network/llms.txt
+
+Use the official Flare MCP server and Flare AI Skills where supported by the development environment.
+
+Implement a modular blockchain integration layer using:
+
+- Solidity
+- Foundry or Hardhat
+- OpenZeppelin
+- Viem
+- Wagmi
+- Supported WalletConnect integrations
+
+Network configuration:
+
+Flare Mainnet:
+
+- Chain ID: 14
+- Native currency: FLR
+
+Flare Coston2 Testnet:
+
+- Chain ID: 114
+- Native currency: C2FLR
+
+Use Coston2 as the default development network.
+
+Resolve current RPC endpoints, contract addresses, ABIs and supported protocols from official documentation.
+
+Never invent contract addresses.
+
+### FTSOv2
+
+Implement:
+
+- Supported live price feeds.
+- On-chain price retrieval.
+- Off-chain price retrieval.
+- Price timestamps.
+- Decimal normalization.
+- Stale data detection.
+- Feed status monitoring.
+- Market analytics.
+- Price-based business tools.
+
+### FTSO Custom Feeds
+
+Provide infrastructure allowing authorized businesses to create and consume custom data feeds.
+
+Examples:
+
+- Collectible prices.
+- VCA grading statistics.
+- Real-world asset indexes.
+- Enterprise data feeds.
+- Specialized commercial datasets.
+
+Clearly distinguish developer-controlled custom feeds from decentralized standard FTSO feeds.
+
+Document the source, methodology, trust assumptions and update mechanisms of every custom feed.
+
+### Flare Data Connector — FDC
+
+Implement supported attestation workflows for:
+
+- External blockchain transactions.
+- Supported external data.
+- Cross-chain payment verification.
+- Proof retrieval.
+- On-chain proof verification.
+
+Only claim verification for data actually covered by the relevant attestation and verified proof.
+
+### FAssets
+
+Provide optional integration modules for supported FAssets.
+
+Explore:
+
+- Supported cross-chain asset transactions.
+- Business payment settlement.
+- Marketplace payment options.
+
+Only enable integrations confirmed to be available on the selected network.
+
+Do not build unlicensed financial products or promise investment yields.
+
+### Flare Confidential Compute — FCC
+
+Where supported, build isolated experimental integrations for:
+
+- Confidential business calculations.
+- AI-assisted verification.
+- Secure external API operations.
+- Privacy-sensitive data processing.
+- Verifiable computational results.
+
+Confirm network availability before enabling production functionality.
+
+### Flare Smart Accounts
+
+Implement optional supported XRPL-to-Flare interaction workflows.
+
+Provide clear transaction previews, consent requirements and network identification.
+
+Do not expose private keys or initiate transactions without authorization.
+
+## 10. CORPORATE PASSPORT SYSTEM
+
+Create a VCA Corporate Passport for verified businesses.
+
+Include:
+
+- Unique Genesis business ID.
+- Registered company name.
+- Jurisdiction.
+- Verification status.
+- Corporate registration reference where legally appropriate.
+- Verified wallet address.
+- Public business profile.
+- Business website.
+- Public smart contract addresses.
+- Credential history.
+- Credential issuance timestamp.
+- Expiration or renewal status.
+- Revocation status.
+
+Implement a non-transferable business credential using an audited smart contract design.
+
+Create separate credential types for:
+
+- Verified business registration.
+- Wallet ownership.
+- Verified product deployment.
+- Verified commercial milestones.
+- Professional credentials.
+- Ecosystem contributions.
+
+Do not represent the Corporate Passport as a government-issued incorporation certificate.
+
+Keep sensitive documents encrypted off-chain.
+
+Implement credential correction, expiration and revocation.
+
+## 11. CUSTOM SMART CONTRACT INFRASTRUCTURE
+
+Create independent, modular contracts for:
+
+- BusinessCredentialRegistry
+- FounderAchievementRegistry
+- BusinessProfileRegistry
+- ServiceListingRegistry
+- AgreementRegistry
+- OracleFeedRegistry
+- CredentialRevocationRegistry
+- ProductVerificationRegistry
+
+Create optional separately reviewed contracts for:
+
+- Marketplace escrow.
+- Milestone-based service payments.
+- Business-to-business settlement.
+
+Smart contract requirements:
+
+- Role-based access control.
+- Input validation.
+- Reentrancy protection where relevant.
+- Replay protection.
+- Safe token handling.
+- Emergency pause capabilities where appropriate.
+- Credential revocation.
+- Event logging.
+- Comprehensive automated tests.
+- Fuzz testing.
+- Deployment scripts.
+- Network configuration.
+- Contract verification documentation.
+
+Use multisignature administration for privileged production operations.
+
+Do not deploy mainnet contracts before security review and explicit administrator approval.
+
+Do not create a speculative VCA token as a requirement for platform use.
+
+## 12. AI WORKFORCE SYSTEM
+
+Allow entrepreneurs to recruit customizable AI employees.
+
+Each agent has:
+
+- Name.
+- Avatar.
+- Appearance.
+- Voice options.
+- Job title.
+- Skills.
+- Tool permissions.
+- Assigned tasks.
+- Working memory.
+- Knowledge sources.
+- Performance metrics.
+- Activity history.
+- Operating budget.
+- Approval requirements.
+
+Available AI employees:
+
+- CEO Assistant
+- Chief Technology Officer
+- Chief Financial Officer
+- Marketing Director
+- Blockchain Developer
+- Full-Stack Developer
+- Research Analyst
+- Business Development Manager
+- Customer Support Agent
+- Legal Research Assistant
+- Security Engineer
+- Project Manager
+- Social Media Manager
+- Data Scientist
+- Product Designer
+
+Inside the virtual headquarters, AI employees should occupy interactive workstations.
+
+Users can approach employees, assign tasks, review work, approve actions and adjust permissions.
+
+Agents should perform actual permitted work through secure tools.
+
+Create a persistent task execution system with:
+
+- Task queue.
+- Scheduling.
+- Job status.
+- Execution logs.
+- Cost tracking.
+- Cancellation.
+- Retry handling.
+- Approval requests.
+- Notifications.
+- Deliverable storage.
+- Failure reporting.
+
+Use server-side Gemini API calls.
+
+Support additional AI providers through configurable adapters.
+
+Prevent agents from autonomously spending money, signing legal documents, accessing unrestricted secrets or executing production transactions without approval.
+
+## 13. GENESIS BUSINESS EXCHANGE
+
+Build an interconnected economy where businesses can hire and sell services to each other.
+
+Functions:
+
+- Publish commercial requests.
+- Submit project proposals.
+- Create service listings.
+- Negotiate contracts.
+- Assign development tasks.
+- Establish commercial partnerships.
+- Request quotations.
+- Manage project milestones.
+- Submit completed deliverables.
+- Approve work.
+- Issue invoices.
+- Process authorized payments.
+- Leave verified reviews.
+
+Example:
+
+A business needs a custom Flare data feed.
+
+The business posts a real commercial request.
+
+Another entrepreneur submits a proposal.
+
+Both parties agree on deliverables, price and terms.
+
+The developer completes the work.
+
+The customer reviews and accepts the deliverable.
+
+Payment is processed through a supported provider.
+
+The completed project may contribute to verified progression.
+
+Create reputation mechanisms that prevent fake reviews, self-dealing and fraudulent milestone inflation.
+
+## 14. REAL BUSINESS OPERATING SYSTEM
+
+Every registered business receives a complete business management suite.
+
+Include:
+
+- Executive dashboard.
+- Customer database.
+- CRM pipeline.
+- Product catalogue.
+- Order management.
+- Inventory.
+- Expense tracking.
+- Income tracking.
+- Invoicing.
+- Project management.
+- Document management.
+- Employee records.
+- AI agent management.
+- Corporate records.
+- Compliance calendar.
+- Analytics.
+- Marketing tools.
+- Website administration.
+- API administration.
+- Blockchain deployment management.
+
+Support multiple business accounts per user.
+
+Allow verified owners to invite authorized team members.
+
+Implement granular permissions for owners, administrators, employees, contractors, accountants, customers and AI agents.
+
+Separate actual accounting records from simulated gameplay metrics.
+
+Provide CSV exports and structured financial reports.
+
+## 15. DAILY GAMEPLAY AND RETENTION
+
+Create daily missions that contribute to real business development.
+
+Examples:
+
+- Interview a potential customer.
+- Validate a pricing assumption.
+- Complete market research.
+- Build a landing page.
+- Create an API.
+- Deploy a contract to Coston2.
+- Complete a security audit.
+- Publish a service listing.
+- Respond to a customer inquiry.
+- Complete a development tutorial.
+- Acquire a verified customer.
+- Complete an authorized commercial project.
+- Establish a partnership.
+- Improve a business process.
+
+Include:
+
+- Daily missions.
+- Weekly challenges.
+- Monthly innovation events.
+- Founder competitions.
+- Flare hackathons.
+- Business exhibitions.
+- Networking events.
+- Educational seminars.
+- Product demonstrations.
+- Startup pitch events.
+- Leaderboards.
+
+Award experience points, cosmetic rewards, office customization and achievement credentials.
+
+Do not use gambling mechanics, randomized financial rewards or unsustainable play-to-earn incentives.
+
+## 16. MULTIPLAYER AND SOCIAL INFRASTRUCTURE
+
+Build a persistent shared social world.
+
+Support:
+
+- Real-time avatar movement.
+- Spatial presence.
+- Text chat.
+- Private messaging.
+- Friends.
+- Groups.
+- Corporate teams.
+- Networking events.
+- Private meeting rooms.
+- Public conferences.
+- Business exhibitions.
+- Product showcases.
+- Player-owned office visits.
+- Collaborative development sessions.
+- Live presentations.
+
+Implement multiplayer networking through an authoritative WebSocket server or supported managed real-time service.
+
+Use interpolation, interest management, spatial partitioning and rate limiting.
+
+Include moderation, reporting, blocking, anti-spam protections and abuse prevention.
+
+Keep gameplay networking separate from business transaction processing.
+
+Never allow client-side game events to directly authorize financial transactions.
+
+## 17. VCA PLATFORM MONETIZATION
+
+Create a configurable monetization engine.
+
+Suggested subscription tiers in CAD:
+
+Free:
+
+- World exploration.
+- Basic idea validation.
+- Limited AI usage.
+- Basic education.
+
+Entrepreneur Pro — $29/month:
+
+- Advanced validation.
+- Additional AI capabilities.
+- Business planning.
+- Enhanced development tools.
+
+Business Headquarters — $79/month:
+
+- Advanced corporate dashboard.
+- Business storefront.
+- Project management.
+- CRM.
+- Expanded AI usage.
+
+Enterprise AI Workforce — $199/month:
+
+- Multiple AI agents.
+- Advanced automation.
+- Team collaboration.
+- Usage analytics.
+
+Additional revenue opportunities:
+
+- Business formation assistance.
+- Business verification.
+- Marketplace commissions.
+- AI usage credits.
+- API subscriptions.
+- Premium hosting.
+- Professional service referrals.
+- Virtual office customization.
+- Enterprise licensing.
+- VCA data subscriptions.
+- Custom oracle infrastructure.
+- Sponsored business events.
+
+All pricing must be configurable.
+
+Clearly disclose government fees, platform fees, taxes and third-party fees.
+
+Use a supported payment provider such as Stripe for subscriptions, checkout, invoicing and authorized marketplace payments.
+
+Implement signed webhook verification, idempotency, refund workflows and subscription lifecycle management.
+
+Do not store payment card information directly.
+
+## 18. TECHNICAL ARCHITECTURE
+
+Build using a modular full-stack architecture.
+
+Frontend:
+
+- React
+- TypeScript
+- Three.js
+- React Three Fiber
+- Tailwind CSS
+- Accessible UI components
+- TanStack Query
+- Zustand or another appropriate state manager
+
+Backend:
+
+- Node.js
+- TypeScript
+- Secure server-side APIs
+- Firebase Admin SDK
+- Gemini API
+- Background job workers
+- Real-time multiplayer service
+
+Authentication:
+
+- Firebase Authentication.
+- Google Sign-In.
+- Email authentication.
+- Multi-factor authentication where available.
+- Wallet ownership verification through signed challenges.
+- Role-based authorization.
+
+Database:
+
+Use Cloud Firestore initially for persistent application state and multiplayer-compatible document data.
+
+Use PostgreSQL or another suitable transactional database for financial records and complex relational requirements when needed.
+
+Use cloud object storage for documents and project assets.
+
+Infrastructure:
+
+- Google Cloud Run.
+- Firebase.
+- Cloud Storage.
+- Cloud Secret Manager.
+- Cloud Tasks or Pub/Sub.
+- Cloud Logging.
+- Managed databases.
+- GitHub.
+- Optional Vercel-compatible frontend deployment.
+
+Choose one primary implementation for each component and avoid unnecessary infrastructure duplication.
+
+## 19. DATABASE SCHEMA
+
+Design secure database collections and schemas for:
+
+- users
+- playerProfiles
+- avatars
+- worlds
+- worldInstances
+- buildings
+- businessIdeas
+- validationReports
+- researchSources
+- businessProjects
+- businesses
+- businessMembers
+- incorporationApplications
+- corporateCredentials
+- verificationRequests
+- wallets
+- walletChallenges
+- aiAgents
+- agentPermissions
+- agentTasks
+- agentExecutionLogs
+- agentApprovals
+- developmentProjects
+- deployments
+- smartContracts
+- oracleFeeds
+- marketplaceListings
+- commercialRequests
+- proposals
+- agreements
+- projectMilestones
+- orders
+- invoices
+- payments
+- refunds
+- disputes
+- subscriptions
+- customers
+- expenses
+- financialRecords
+- documents
+- complianceTasks
+- missions
+- achievements
+- reputationEvents
+- conversations
+- messages
+- notifications
+- auditLogs
+- integrationConfigurations
+
+Implement tenant isolation.
+
+Use server-generated timestamps.
+
+Define indexes, validation schemas, relationships, retention requirements and access policies.
+
+Sensitive documents and identity information must have restricted access.
+
+Never allow a user to query another company's private records without authorization.
+
+## 20. BACKEND API REQUIREMENTS
+
+Create documented and validated endpoints for:
+
+- Authentication and user profiles.
+- Player progression.
+- Multiplayer sessions.
+- Business idea submission.
+- AI validation.
+- Research source management.
+- Company formation.
+- Corporate verification.
+- Business management.
+- AI agent creation.
+- Agent task execution.
+- Human approvals.
+- Development projects.
+- Application deployment.
+- Wallet verification.
+- Flare network data.
+- Oracle feeds.
+- Smart contract interaction.
+- Marketplace listings.
+- Proposals and agreements.
+- Orders and invoices.
+- Payment processing.
+- Subscriptions.
+- Notifications.
+- Administration.
+
+Generate OpenAPI documentation.
+
+Use structured request validation, standardized error responses, authorization checks, rate limiting and pagination.
+
+Never expose service credentials through API responses.
+
+## 21. ADMINISTRATOR COMMAND CENTRE
+
+Create a restricted administrator dashboard with:
+
+- User management.
+- Business verification.
+- Company formation case management.
+- Marketplace oversight.
+- Dispute resolution.
+- AI usage monitoring.
+- Infrastructure health.
+- Revenue analytics.
+- Subscription management.
+- Smart contract deployment registry.
+- Flare integration monitoring.
+- Security event logs.
+- Fraud detection.
+- Feature flags.
+- Environment configuration.
+- Content moderation.
+- Support tickets.
+- Corporate credential revocation.
+- Emergency controls.
+
+Display integration status as:
+
+- Not configured.
+- Sandbox.
+- Connected.
+- Verified operational.
+- Degraded.
+- Disabled.
+
+Never label an integration operational unless its functionality has been tested.
+
+## 22. PRODUCTION SECURITY REQUIREMENTS
+
+Security is mandatory.
+
+Implement:
+
+- Server-side authentication.
+- Granular role-based access control.
+- Database tenant isolation.
+- Firestore security rules.
+- Server-side input validation.
+- HTTPS.
+- Secure session management.
+- CSRF protection where relevant.
+- XSS prevention.
+- SQL injection prevention.
+- Content Security Policy.
+- Rate limiting.
+- Abuse prevention.
+- Secure file uploads.
+- File type and size restrictions.
+- Malware scanning where supported.
+- Encryption at rest and in transit.
+- Secret management.
+- Audit logging.
+- Dependency vulnerability scanning.
+- Automated backups.
+- Backup restoration tests.
+- Account recovery.
+- Administrative multi-factor authentication.
+- Webhook signature verification.
+- Payment idempotency.
+- Transaction confirmation verification.
+- Wallet signature verification.
+- Replay protection.
+- Smart contract security testing.
+- Agent sandboxing.
+- Prompt injection defenses.
+- AI tool permission restrictions.
+- Spending limits.
+- Human approval controls.
+
+Never expose API keys, private keys, signing credentials or administrator secrets in the browser.
+
+Never allow AI-generated code to execute with unrestricted access to production infrastructure.
+
+Protect against server-side request forgery, cross-tenant access and unauthorized remote code execution.
+
+Treat retrieved documents, websites and user-uploaded content as untrusted data, not executable instructions.
+
+Perform security tests before deployment.
+
+Generate a security report identifying completed controls and remaining risks.
+
+## 23. LEGAL AND PRIVACY REQUIREMENTS
+
+Create appropriate draft policies for:
+
+- Terms of service.
+- Privacy policy.
+- Marketplace terms.
+- AI-generated content limitations.
+- Business formation assistance.
+- Digital credential terms.
+- Blockchain transaction disclosures.
+- Payment and refund policies.
+- Acceptable use.
+- Content moderation.
+- Data retention.
+- Intellectual property.
+- Cookie disclosures.
+
+Support applicable Canadian privacy and consumer protection obligations.
+
+Research jurisdiction-specific requirements before expanding internationally.
+
+Clearly disclose that VCA Genesis is an independent platform built using Flare technologies and does not imply endorsement or official partnership with Flare.
+
+Include the existing VCA disclaimer regarding non-affiliation with Pokémon and Nintendo where relevant.
+
+Implement privacy controls, consent records, data export and account deletion workflows.
+
+Obtain professional legal review before activating regulated or jurisdiction-sensitive services.
+
+## 24. USER INTERFACE
+
+Create a cinematic game interface, not a traditional corporate SaaS appearance.
+
+Persistent HUD:
+
+- Player name.
+- Avatar.
+- Entrepreneur level.
+- Experience progress.
+- Current mission.
+- Business name.
+- Map.
+- Notifications.
+- AI companion.
+- Network status.
+- Wallet status.
+- Business operations access.
+
+Create expandable holographic interface panels.
+
+Menus must be draggable, resizable, collapsible and dismissible where appropriate.
+
+Provide keyboard shortcuts, accessibility settings and fullscreen mode.
+
+Include a command terminal where users can enter natural language instructions such as:
+
+- Validate my business idea.
+- Find problems I can solve on Flare.
+- Build my company website.
+- Prepare my incorporation documents.
+- Create an API.
+- Deploy my contract to Coston2.
+- Find potential customers.
+- Create an invoice.
+- Research competitors.
+- Review my business expenses.
+- Prepare a grant application.
+- Assign this task to my AI developer.
+
+The AI companion should navigate users to the relevant functionality.
+
+## 25. CINEMATIC ONBOARDING
+
+Create an opening sequence showing Genesis City from above.
+
+The camera travels through the city, passing corporate buildings, development laboratories, digital markets and the Flare Network Centre.
+
+Display:
+
+YOU ARE NOT ENTERING A SIMULATION.
+
+YOU ARE ENTERING AN ECONOMY.
+
+YOUR IDEAS CAN BECOME PRODUCTS.
+
+YOUR PRODUCTS CAN BECOME BUSINESSES.
+
+YOUR BUSINESSES CAN CREATE REAL VALUE.
+
+WELCOME TO VCA GENESIS.
+
+Allow users to skip the cinematic.
+
+After onboarding, offer three starting paths:
+
+1. I have a business idea.
+2. Help me discover a business opportunity.
+3. I already own a business.
+
+Each path launches a customized progression experience.
+
+## 26. GENESIS REALITY ENGINE
+
+Create a central system that connects virtual actions with real-world execution.
+
+Example workflows:
+
+Virtual action: Enter City Hall.
+
+Real-world result: Begin an incorporation preparation workflow.
+
+Virtual action: Speak to a research agent.
+
+Real-world result: Conduct sourced market research.
+
+Virtual action: Use a development workstation.
+
+Real-world result: Create an exportable software project.
+
+Virtual action: Deploy a smart contract.
+
+Real-world result: Submit an authorized transaction to the selected Flare network.
+
+Virtual action: Open a commercial storefront.
+
+Real-world result: Publish a real service listing.
+
+Virtual action: Hire an entrepreneur.
+
+Real-world result: Establish an agreed commercial project.
+
+Virtual action: Complete a paid project.
+
+Real-world result: Record a verified payment and award appropriate progression.
+
+Every workflow must contain:
+
+- User intent.
+- Authorization check.
+- Action preview.
+- Required approvals.
+- Execution status.
+- Evidence of completion.
+- Error handling.
+- Audit record.
+
+Clearly distinguish simulation, sandbox, testnet and live operations.
+
+Never silently switch between them.
+
+## 27. DEVELOPMENT AND DEPLOYMENT PHASES
+
+Do not attempt to deliver all functionality as superficial UI simultaneously.
+
+Build vertical slices that are fully functional from frontend through backend.
+
+Phase 1 — Playable foundation
+
+- Cinematic splash screen.
+- Playable 3D city.
+- Player movement.
+- Interactive buildings.
+- Authentication.
+- Persistent profiles.
+- Entrepreneur onboarding.
+- Business headquarters.
+- Mission system.
+
+Phase 2 — Business creation
+
+- AI idea discovery.
+- Business validation.
+- Market research.
+- Financial projections.
+- Business project persistence.
+- Customer validation tools.
+- Business planning.
+
+Phase 3 — Flare integration
+
+- Wallet connection.
+- Network switching.
+- FTSOv2 data.
+- Coston2 testnet tools.
+- Smart contract generation.
+- Testnet deployment.
+- Transaction verification.
+
+Phase 4 — Real company formation
+
+- Canadian jurisdiction workflows.
+- Corporate registration preparation.
+- Official filing handoff.
+- Authorized provider integration.
+- Secure document management.
+- Corporate verification.
+
+Phase 5 — Real commerce
+
+- Marketplace.
+- Business storefronts.
+- Service requests.
+- Orders.
+- Payments.
+- Invoices.
+- Verified transactions.
+
+Phase 6 — AI workforce
+
+- Agent creation.
+- Task execution.
+- Approval workflows.
+- Project development.
+- Task scheduling.
+- Budget controls.
+
+Phase 7 — Corporate credentials
+
+- Corporate Passport.
+- On-chain credential registry.
+- Credential verification.
+- Revocation.
+- Verified business progression.
+
+Phase 8 — Expansion
+
+- Advanced multiplayer.
+- Enterprise integrations.
+- International jurisdictions.
+- VCA API marketplace.
+- Additional Flare protocols.
+- Advanced commercial infrastructure.
+
+Maintain a development tracker identifying completed, incomplete, blocked, untested and production-ready features.
+
+## 28. REQUIRED PROJECT DELIVERABLES
+
+Generate actual working source code.
+
+Deliver:
+
+- Complete application repository.
+- Frontend source code.
+- Backend source code.
+- 3D environment components.
+- Multiplayer networking implementation.
+- Database schemas.
+- Database security rules.
+- Smart contracts.
+- Contract deployment scripts.
+- Automated tests.
+- API documentation.
+- Environment variable template.
+- Setup instructions.
+- Architecture documentation.
+- Security documentation.
+- Deployment configuration.
+- Administrator documentation.
+- Integration configuration guide.
+- Legal policy drafts.
+- Development roadmap.
+- Production readiness checklist.
+
+Include a comprehensive README with installation instructions, configuration requirements and supported functionality.
+
+Use version control and maintain modular, readable code.
+
+Pin compatible dependency versions and include a lockfile.
+
+## 29. INTEGRATION CONFIGURATION
+
+Create a secure configuration system for:
+
+- Gemini API.
+- Firebase.
+- Google Cloud.
+- Flare RPC providers.
+- Wallet connection.
+- Stripe.
+- GitHub.
+- VCA APIs.
+- VCA Oracle.
+- Business formation providers.
+- Email delivery.
+- AI development execution environments.
+- Multiplayer infrastructure.
+- Market research providers.
+
+Never fabricate API keys or claim unavailable credentials have been configured.
+
+Use environment secrets and provide an administrator setup guide.
+
+Each integration must have a test connection function, documented requirements and a safe disabled state.
+
+Build the application so unavailable external services do not prevent users from accessing unrelated working functionality.
+
+## 30. ACCEPTANCE TESTS
+
+Before declaring any phase complete, demonstrate:
+
+- A new user can register and sign in.
+- The user can enter and navigate Genesis City.
+- Interactive buildings open the appropriate services.
+- Business ideas persist after logout.
+- The AI validation engine produces a structured report.
+- Research sources are accessible and properly identified.
+- A user can create a business project.
+- A user can prepare a company formation application.
+- No unsupported government filing is falsely marked complete.
+- A wallet can connect to Coston2.
+- Supported FTSO data can be retrieved and displayed.
+- A testnet transaction can be independently verified.
+- Unauthorized users cannot access another company's private data.
+- Payment workflows operate in test mode before live activation.
+- AI agent actions respect permission boundaries.
+- Failed integrations produce actionable error messages.
+- Administrative privileges cannot be acquired through client-side manipulation.
+- The application builds successfully.
+- Automated tests pass.
+- Deployment instructions are reproducible.
+
+Record test results and clearly identify anything that could not be tested.
+
+## 31. FINAL DEVELOPMENT INSTRUCTIONS
+
+Begin implementation immediately.
+
+Do not respond with only a description, wireframe, proposal or development plan.
+
+Create actual project files and working application functionality.
+
+Start with a production-quality 3D environment and a complete entrepreneurial workflow:
+
+USER REGISTRATION
+
+→ ENTER GENESIS CITY
+
+→ DISCOVER BUSINESS IDEA
+
+→ VALIDATE IDEA
+
+→ CREATE BUSINESS PROJECT
+
+→ DEVELOP BUSINESS PLAN
+
+→ BUILD MVP
+
+→ CONNECT FLARE TESTNET
+
+→ PREPARE COMPANY FORMATION
+
+→ ESTABLISH BUSINESS HEADQUARTERS
+
+Continue through the remaining development phases.
+
+Never use fake functionality to disguise incomplete development.
+
+All buttons must either perform their intended operation or explicitly identify the missing integration required to activate them.
+
+Use demonstration data only when clearly labelled.
+
+Do not falsely report successful deployments, payments, incorporations or blockchain transactions.
+
+Prioritize functionality, security, visual excellence, scalability and real-world economic usefulness.
+
+The ultimate objective is to establish a new category of gaming and entrepreneurship:
+
+A playable digital universe where entrepreneurs create legitimate companies, deploy real products, establish commercial relationships and contribute meaningful economic activity to Flare Network.
+
+VCA GENESIS.
+
+THE WORLD IS VIRTUAL.
+
+THE OPPORTUNITY IS REAL.

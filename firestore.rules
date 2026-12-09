@@ -1,0 +1,160 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'vcaslabs@gmail.com'
+      );
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'avatarAccent', 'onboardingPath', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128 && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 100
+        && (!('avatarAccent' in data) || (data.avatarAccent is string && data.avatarAccent.size() <= 32))
+        && (!('onboardingPath' in data) || (data.onboardingPath is string && data.onboardingPath.size() <= 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidWorkspace(data) {
+      return data.keys().hasAll(['ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'exploredDistricts', 'ideas', 'validationReports', 'projects',
+          'incorporationApps', 'complianceTasks', 'aiAgents', 'agentTasks',
+          'devProjects', 'intake', 'financialAssumptions', 'passport',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128 && data.ownerId == request.auth.uid
+        && (!('exploredDistricts' in data) || (data.exploredDistricts is list && data.exploredDistricts.size() <= 20 && (data.exploredDistricts.size() == 0 || data.exploredDistricts[0] is string)))
+        && (!('ideas' in data) || (data.ideas is list && data.ideas.size() <= 50 && (data.ideas.size() == 0 || data.ideas[0] is map)))
+        && (!('validationReports' in data) || (data.validationReports is list && data.validationReports.size() <= 25 && (data.validationReports.size() == 0 || data.validationReports[0] is map)))
+        && (!('projects' in data) || (data.projects is list && data.projects.size() <= 25 && (data.projects.size() == 0 || data.projects[0] is map)))
+        && (!('incorporationApps' in data) || (data.incorporationApps is list && data.incorporationApps.size() <= 20 && (data.incorporationApps.size() == 0 || data.incorporationApps[0] is map)))
+        && (!('complianceTasks' in data) || (data.complianceTasks is list && data.complianceTasks.size() <= 100 && (data.complianceTasks.size() == 0 || data.complianceTasks[0] is map)))
+        && (!('aiAgents' in data) || (data.aiAgents is list && data.aiAgents.size() <= 20 && (data.aiAgents.size() == 0 || data.aiAgents[0] is map)))
+        && (!('agentTasks' in data) || (data.agentTasks is list && data.agentTasks.size() <= 50 && (data.agentTasks.size() == 0 || data.agentTasks[0] is map)))
+        && (!('devProjects' in data) || (data.devProjects is list && data.devProjects.size() <= 25 && (data.devProjects.size() == 0 || data.devProjects[0] is map)))
+        && (!('intake' in data) || data.intake is map)
+        && (!('financialAssumptions' in data) || data.financialAssumptions is map)
+        && (!('passport' in data) || data.passport is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidMarketplaceListing(data) {
+      return data.keys().hasAll(['ownerId', 'sellerBusiness', 'title', 'category', 'priceCad', 'visibility', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'sellerBusiness', 'title', 'category', 'priceCad',
+          'flareProtocolTag', 'description', 'visibility', 'verifiedCredentialRequired',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128 && data.ownerId == request.auth.uid
+        && data.sellerBusiness is string && data.sellerBusiness.size() > 0 && data.sellerBusiness.size() <= 120
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 140
+        && data.category is string && data.category.size() > 0 && data.category.size() <= 64
+        && data.priceCad is number && data.priceCad >= 0 && data.priceCad <= 1000000
+        && (!('flareProtocolTag' in data) || (data.flareProtocolTag is string && data.flareProtocolTag.size() <= 64))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 800))
+        && data.visibility is string && (data.visibility == 'public' || data.visibility == 'private')
+        && (!('verifiedCredentialRequired' in data) || data.verifiedCredentialRequired is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming())
+        && (isOwner(userId) || isAdmin())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarAccent', 'onboardingPath', 'updatedAt']);
+      allow delete: if false;
+
+      match /workspaces/{workspaceId} {
+        allow get: if isValidId(userId) && isValidId(workspaceId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin()) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(workspaceId)
+          && isOwner(userId)
+          && isValidWorkspace(incoming())
+          && incoming().createdAt == request.time;
+        allow update: if isValidId(userId) && isValidId(workspaceId)
+          && isValidWorkspace(incoming())
+          && (isOwner(userId) || isAdmin())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'exploredDistricts', 'ideas', 'validationReports', 'projects',
+            'incorporationApps', 'complianceTasks', 'aiAgents', 'agentTasks',
+            'devProjects', 'intake', 'financialAssumptions', 'passport', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+    }
+
+    match /marketplaceListings/{listingId} {
+      allow get: if isValidId(listingId) && isVerifiedUser() && (existing().visibility == 'public' || existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.visibility == 'public' || resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(listingId)
+        && isVerifiedUser()
+        && isValidMarketplaceListing(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(listingId)
+        && isVerifiedUser()
+        && isValidMarketplaceListing(incoming())
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'sellerBusiness', 'title', 'category', 'priceCad', 'flareProtocolTag',
+          'description', 'visibility', 'verifiedCredentialRequired', 'updatedAt'
+        ]);
+      allow delete: if isValidId(listingId) && isVerifiedUser() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+  }
+}

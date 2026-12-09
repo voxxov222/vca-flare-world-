@@ -1,0 +1,6 @@
+{
+  "name": "VCA Genesis",
+  "description": "3D entrepreneurship metropolis and real-world Canada/US business formation, AI workforce, and Flare Network execution platform powered by Verified Card Authority.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

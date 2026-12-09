@@ -1,0 +1,719 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { User } from 'firebase/auth';
+import { MapPin, X } from 'lucide-react';
+import GenesisCityCanvas, { type SpatialPeer } from './world/GenesisCityCanvas';
+import { getDistrictMeta, type CityDistrictMeta } from './world/districts';
+import TitleScreen from './components/TitleScreen';
+import GenesisHud from './components/GenesisHud';
+import CityHallWorkspace from './components/CityHallWorkspace';
+import InnovationWorkspace from './components/InnovationWorkspace';
+import FlareWorkspace from './components/FlareWorkspace';
+import {
+  CapitalWorkspace,
+  DeveloperWorkspace,
+  HeadquartersWorkspace,
+  LegalAndAdminWorkspace,
+  MarketplaceWorkspace,
+} from './components/OperationsWorkspaces';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { INITIAL_AI_WORKFORCE, calculateProgression } from './domain/businessLogic';
+import {
+  loadUserWorkspace,
+  saveUserWorkspace,
+  signInWithGoogle,
+  signOutUser,
+  subscribeAuth,
+} from './services/firebaseClient';
+import type {
+  AIAgentWorker,
+  AgentTask,
+  BusinessIdea,
+  BusinessProject,
+  ComplianceTask,
+  CorporatePassport,
+  DevProjectArtifact,
+  DistrictId,
+  FinancialAssumptions,
+  IncorporationApplication,
+  IntakeProfile,
+  MarketplaceListing,
+  ValidationReport,
+} from './domain/types';
+
+const STORAGE_KEY = 'vca_genesis_workspace_v1';
+
+interface PersistedWorkspaceState {
+  exploredDistricts: string[];
+  intake: IntakeProfile;
+  ideas: BusinessIdea[];
+  validationReports: ValidationReport[];
+  projects: BusinessProject[];
+  incorporationApps: IncorporationApplication[];
+  complianceTasks: ComplianceTask[];
+  aiAgents: AIAgentWorker[];
+  agentTasks: AgentTask[];
+  devProjects: DevProjectArtifact[];
+  financialAssumptions: FinancialAssumptions;
+  passport: CorporatePassport;
+  customListings: MarketplaceListing[];
+  onboardingDone: boolean;
+}
+
+function createInitialState(): PersistedWorkspaceState {
+  const now = new Date().toISOString();
+  return {
+    exploredDistricts: ['city-hall'],
+    intake: {
+      id: 'intake-primary',
+      residenceCountry: 'CA',
+      residenceRegion: 'AB',
+      incorporationCountry: 'CA',
+      incorporationJurisdictionId: 'ca-federal',
+      operatingLocations: ['Alberta'],
+      proposedName: '',
+      businessActivities: 'Flare FTSOv2 & VCA software infrastructure',
+      founderCount: 1,
+      ownerCount: 1,
+      expectedAnnualRevenueCad: 120000,
+      expectedEmployees: 1,
+      startupBudgetCad: 5000,
+      targetCustomers: 'B2B Web3 & Enterprise teams',
+      operationModel: 'Online',
+      plansToRaiseCapital: false,
+      hasIntellectualProperty: true,
+      cryptoActivities: ['Software / Analytics Only (No Custody)'],
+      flareProtocols: ['FTSOv2'],
+      requiresPaymentProcessing: true,
+      crossBorderOperations: false,
+      updatedAt: now,
+    },
+    ideas: [],
+    validationReports: [],
+    projects: [],
+    incorporationApps: [],
+    complianceTasks: [],
+    aiAgents: INITIAL_AI_WORKFORCE,
+    agentTasks: [],
+    devProjects: [],
+    financialAssumptions: {
+      monthlyCustomersStart: 8,
+      monthlyCustomerGrowthPct: 12,
+      arpuMonthlyCad: 149,
+      cogsPct: 18,
+      monthlyFixedOpExCad: 1600,
+      initialCapitalCad: 6000,
+      actualRecordedRevenueCad: 0,
+    },
+    passport: {
+      genesisBusinessId: 'VCA-GEN-0001',
+      legalName: 'Unregistered Draft Venture',
+      jurisdictionId: 'ca-federal',
+      entityType: 'Draft Entity',
+      verificationStatus: 'Unverified Draft',
+      walletSignatureVerified: false,
+      publicContractAddresses: [],
+      credentialHistory: [],
+      privacyNotice:
+        'Privacy Protected: SIN, SSN, tax IDs, passports, banking data, and private shareholder agreements are NEVER published on-chain.',
+    },
+    customListings: [],
+    onboardingDone: false,
+  };
+}
+
+function loadLocalState(): PersistedWorkspaceState {
+  const fallback = createInitialState();
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<PersistedWorkspaceState>;
+    return {
+      ...fallback,
+      ...parsed,
+      intake: { ...fallback.intake, ...(parsed.intake ?? {}) },
+      financialAssumptions: { ...fallback.financialAssumptions, ...(parsed.financialAssumptions ?? {}) },
+      passport: { ...fallback.passport, ...(parsed.passport ?? {}) },
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+export default function App() {
+  const isAutostart = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('autostart') === '1';
+  }, []);
+
+  const [workspace, setWorkspace] = useState<PersistedWorkspaceState>(() => loadLocalState());
+  const [gameState, setGameState] = useState<'title' | 'playing' | 'paused'>(
+    isAutostart ? 'playing' : 'title',
+  );
+  const [activeDistrict, setActiveDistrict] = useState<DistrictId | null>(null);
+  const [nearDistrict, setNearDistrict] = useState<CityDistrictMeta | null>(null);
+  const [teleportTarget, setTeleportTarget] = useState<DistrictId | null>(null);
+  const [playerPos, setPlayerPos] = useState({ x: 0, z: 14 });
+  const [peers, setPeers] = useState<SpatialPeer[]>([]);
+
+  // HUD & Simulation Settings
+  const [cameraPerspective, setCameraPerspective] = useState<'third' | 'first'>('third');
+  const [dayNightMode, setDayNightMode] = useState<'night' | 'dusk' | 'day'>('night');
+  const [qualityPreset, setQualityPreset] = useState<'low' | 'medium' | 'high' | 'ultra'>('high');
+  const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [showMinimap, setShowMinimap] = useState(false);
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [showCommandTerminal, setShowCommandTerminal] = useState(false);
+
+  // Firebase Auth & Sync State
+  const [user, setUser] = useState<User | null>(null);
+  const [cloudSyncStatus, setCloudSyncStatus] = useState('Local Save');
+  const cloudLoadedRef = useRef(false);
+  const peerSessionId = useMemo(() => {
+    if (typeof window === 'undefined') return 'peer-default';
+    const existing = sessionStorage.getItem('vca_genesis_peer_id');
+    if (existing) return existing;
+    const id = `peer-${Math.random().toString(36).slice(2, 10)}`;
+    sessionStorage.setItem('vca_genesis_peer_id', id);
+    return id;
+  }, []);
+
+  const touchInputRef = useRef({ moveX: 0, moveZ: 0, jump: false });
+
+  // Sync body state attribute for keyboard/automation verification
+  useEffect(() => {
+    document.body.dataset.state = gameState;
+  }, [gameState]);
+
+  // Persist workspace to localStorage immediately
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(workspace));
+    } catch {
+      // Ignore storage quota errors gracefully
+    }
+  }, [workspace]);
+
+  // Firebase Auth listener & cloud workspace load
+  useEffect(() => {
+    return subscribeAuth(async (nextUser) => {
+      setUser(nextUser);
+      if (nextUser && nextUser.emailVerified) {
+        setCloudSyncStatus('Loading Cloud...');
+        try {
+          const remote = await loadUserWorkspace(nextUser.uid);
+          if (remote) {
+            setWorkspace((prev) => ({
+              ...prev,
+              exploredDistricts: Array.isArray(remote.exploredDistricts)
+                ? (remote.exploredDistricts as string[])
+                : prev.exploredDistricts,
+              ideas: Array.isArray(remote.ideas) ? (remote.ideas as BusinessIdea[]) : prev.ideas,
+              validationReports: Array.isArray(remote.validationReports)
+                ? (remote.validationReports as ValidationReport[])
+                : prev.validationReports,
+              projects: Array.isArray(remote.projects)
+                ? (remote.projects as BusinessProject[])
+                : prev.projects,
+              incorporationApps: Array.isArray(remote.incorporationApps)
+                ? (remote.incorporationApps as IncorporationApplication[])
+                : prev.incorporationApps,
+              complianceTasks: Array.isArray(remote.complianceTasks)
+                ? (remote.complianceTasks as ComplianceTask[])
+                : prev.complianceTasks,
+              aiAgents: Array.isArray(remote.aiAgents)
+                ? (remote.aiAgents as AIAgentWorker[])
+                : prev.aiAgents,
+              agentTasks: Array.isArray(remote.agentTasks)
+                ? (remote.agentTasks as AgentTask[])
+                : prev.agentTasks,
+              devProjects: Array.isArray(remote.devProjects)
+                ? (remote.devProjects as DevProjectArtifact[])
+                : prev.devProjects,
+              intake: remote.intake
+                ? ({ ...prev.intake, ...(remote.intake as Partial<IntakeProfile>) } as IntakeProfile)
+                : prev.intake,
+              financialAssumptions: remote.financialAssumptions
+                ? ({
+                    ...prev.financialAssumptions,
+                    ...(remote.financialAssumptions as Partial<FinancialAssumptions>),
+                  } as FinancialAssumptions)
+                : prev.financialAssumptions,
+              passport: remote.passport
+                ? ({ ...prev.passport, ...(remote.passport as Partial<CorporatePassport>) } as CorporatePassport)
+                : prev.passport,
+            }));
+          }
+          cloudLoadedRef.current = true;
+          setCloudSyncStatus('Cloud Synced');
+        } catch {
+          setCloudSyncStatus('Cloud Read Restricted');
+        }
+      } else {
+        cloudLoadedRef.current = false;
+        setCloudSyncStatus('Local Save');
+      }
+    });
+  }, []);
+
+  // Debounced Firestore sync (strictly sending only the 12 schema-permitted keys)
+  useEffect(() => {
+    if (!user || !user.emailVerified || !cloudLoadedRef.current) return;
+    setCloudSyncStatus('Saving...');
+    const timer = window.setTimeout(async () => {
+      try {
+        await saveUserWorkspace(user.uid, user.displayName || user.email || 'Founder', {
+          exploredDistricts: workspace.exploredDistricts.slice(0, 20),
+          ideas: workspace.ideas.slice(0, 50),
+          validationReports: workspace.validationReports.slice(0, 25),
+          projects: workspace.projects.slice(0, 25),
+          incorporationApps: workspace.incorporationApps.slice(0, 20),
+          complianceTasks: workspace.complianceTasks.slice(0, 100),
+          aiAgents: workspace.aiAgents.slice(0, 20),
+          agentTasks: workspace.agentTasks.slice(0, 50),
+          devProjects: workspace.devProjects.slice(0, 25),
+          intake: workspace.intake,
+          financialAssumptions: workspace.financialAssumptions,
+          passport: workspace.passport,
+        });
+        setCloudSyncStatus('Cloud Synced');
+      } catch {
+        setCloudSyncStatus('Cloud Sync Error');
+      }
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [workspace, user]);
+
+  // Global keyboard shortcuts (when playing & not typing in an input)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
+      ) {
+        if (e.key === 'Escape') {
+          setShowCommandTerminal(false);
+        }
+        return;
+      }
+
+      if (gameState === 'title') return;
+
+      if (e.key === 'Escape') {
+        if (showCommandTerminal) {
+          setShowCommandTerminal(false);
+        } else if (activeDistrict) {
+          setActiveDistrict(null);
+        } else {
+          setGameState((prev) => (prev === 'playing' ? 'paused' : 'playing'));
+        }
+      } else if (e.code === 'KeyP' && !activeDistrict && !showCommandTerminal) {
+        setGameState((prev) => (prev === 'playing' ? 'paused' : 'playing'));
+      } else if (e.code === 'KeyV' && !activeDistrict && !showCommandTerminal) {
+        setCameraPerspective((prev) => (prev === 'third' ? 'first' : 'third'));
+      } else if (e.code === 'KeyM' && !activeDistrict && !showCommandTerminal) {
+        setShowMinimap((prev) => !prev);
+      } else if (e.code === 'KeyH' && !activeDistrict && !showCommandTerminal) {
+        setDockCollapsed((prev) => !prev);
+      } else if (e.key === '/' && !activeDistrict) {
+        e.preventDefault();
+        setShowCommandTerminal(true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [gameState, activeDistrict, showCommandTerminal]);
+
+  const progression = useMemo(
+    () =>
+      calculateProgression({
+        exploredDistrictsCount: workspace.exploredDistricts.length,
+        savedIdeasCount: workspace.ideas.length,
+        validatedReportsCount: workspace.validationReports.length,
+        projectsCount: workspace.projects.length,
+        incorporationAppsPrepared: workspace.incorporationApps.length,
+        walletSignatureVerified: workspace.passport.walletSignatureVerified,
+        verifiedCorporateCredentialsCount:
+          workspace.passport.verificationStatus === 'Verified Credential Active' ? 1 : 0,
+        aiTasksCompletedCount: workspace.agentTasks.length,
+        deployedContractsCount: workspace.devProjects.length,
+      }),
+    [workspace],
+  );
+
+  const handleEnterCity = useCallback(() => {
+    setGameState('playing');
+    if (!workspace.onboardingDone && !isAutostart) {
+      setShowOnboarding(true);
+    }
+  }, [workspace.onboardingDone, isAutostart]);
+
+  const handleSelectDistrict = useCallback((id: DistrictId, shouldTeleport = false) => {
+    setActiveDistrict(id);
+    if (shouldTeleport && id !== 'admin') {
+      const target = id === 'genie-portal' ? 'vca-auth' : id;
+      setTeleportTarget(target);
+    }
+    setWorkspace((prev) =>
+      prev.exploredDistricts.includes(id)
+        ? prev
+        : { ...prev, exploredDistricts: [...prev.exploredDistricts, id] },
+    );
+  }, []);
+
+  const handleDismissOnboarding = useCallback(
+    (targetDistrict?: DistrictId) => {
+      setShowOnboarding(false);
+      setWorkspace((prev) => ({ ...prev, onboardingDone: true }));
+      if (targetDistrict) {
+        handleSelectDistrict(targetDistrict, true);
+      }
+    },
+    [handleSelectDistrict],
+  );
+
+  const handlePlayerMove = useCallback(
+    (x: number, z: number) => {
+      setPlayerPos({ x, z });
+      fetch('/api/world/presence', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: peerSessionId,
+          name: user?.displayName || workspace.intake.proposedName || 'Founder',
+          x,
+          z,
+          district: activeDistrict ?? nearDistrict?.id ?? 'plaza',
+          accent: '#38bdf8',
+        }),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data?.peers) setPeers(data.peers);
+        })
+        .catch(() => {});
+    },
+    [peerSessionId, user, workspace.intake.proposedName, activeDistrict, nearDistrict],
+  );
+
+  const handleSignIn = useCallback(async () => {
+    try {
+      await signInWithGoogle();
+    } catch {
+      // Popup closed or blocked in embedded iframe
+    }
+  }, []);
+
+  const handleSignOut = useCallback(async () => {
+    await signOutUser();
+  }, []);
+
+  const handleExportAllData = useCallback(() => {
+    const blob = new Blob([JSON.stringify(workspace, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `vca_genesis_export_${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [workspace]);
+
+  const activeDistrictMeta = useMemo(() => {
+    if (!activeDistrict) return null;
+    if (activeDistrict === 'admin') {
+      return {
+        name: 'Legal, Privacy & Integration Status Centre',
+        subtitle: 'Platform Disclosures, Data Export & System Readiness',
+        officerName: 'Elena Morales',
+        officerTitle: 'Governance & Compliance Lead',
+      };
+    }
+    if (activeDistrict === 'genie-portal') {
+      return getDistrictMeta('vca-auth');
+    }
+    return getDistrictMeta(activeDistrict);
+  }, [activeDistrict]);
+
+  return (
+    <ErrorBoundary>
+      <div className="relative w-screen h-screen overflow-hidden bg-[#070b14] text-slate-100 select-none">
+        {/* Full-bleed 3D Three.js Genesis City Canvas */}
+        <GenesisCityCanvas
+          gameState={activeDistrict || showOnboarding || showCommandTerminal ? 'paused' : gameState}
+          qualityPreset={qualityPreset}
+          cameraPerspective={cameraPerspective}
+          dayNightMode={dayNightMode}
+          hqLevel={progression.level}
+          teleportTarget={teleportTarget}
+          onTeleportComplete={() => setTeleportTarget(null)}
+          onSelectDistrict={(id) => handleSelectDistrict(id, false)}
+          onNearDistrictChange={setNearDistrict}
+          onPlayerMove={handlePlayerMove}
+          peers={peers}
+          avatarAccent="#38bdf8"
+          touchInputRef={touchInputRef}
+        />
+
+        {/* Title Screen over Live City Flyover */}
+        {gameState === 'title' && (
+          <TitleScreen
+            onStart={handleEnterCity}
+            onSignIn={handleSignIn}
+            userEmail={user?.email}
+          />
+        )}
+
+        {/* Active Gameplay Perimeter HUD */}
+        {gameState !== 'title' && (
+          <GenesisHud
+            progression={progression}
+            proposedBusinessName={workspace.intake.proposedName}
+            jurisdictionId={workspace.intake.incorporationJurisdictionId}
+            walletVerified={workspace.passport.walletSignatureVerified}
+            userEmail={user?.email ?? null}
+            cloudSyncStatus={cloudSyncStatus}
+            nearDistrict={activeDistrict ? null : nearDistrict}
+            playerPos={playerPos}
+            cameraPerspective={cameraPerspective}
+            dayNightMode={dayNightMode}
+            qualityPreset={qualityPreset}
+            dockCollapsed={dockCollapsed}
+            showMinimap={showMinimap}
+            showOnboarding={showOnboarding}
+            showCommandTerminal={showCommandTerminal}
+            isPaused={gameState === 'paused'}
+            onToggleDock={() => setDockCollapsed((v) => !v)}
+            onToggleMinimap={() => setShowMinimap((v) => !v)}
+            onToggleCamera={() => setCameraPerspective((v) => (v === 'third' ? 'first' : 'third'))}
+            onCycleDayNight={() =>
+              setDayNightMode((v) => (v === 'night' ? 'dusk' : v === 'dusk' ? 'day' : 'night'))
+            }
+            onCycleQuality={() =>
+              setQualityPreset((v) =>
+                v === 'low' ? 'medium' : v === 'medium' ? 'high' : v === 'high' ? 'ultra' : 'low',
+              )
+            }
+            onTogglePause={() => setGameState((v) => (v === 'playing' ? 'paused' : 'playing'))}
+            onSignIn={handleSignIn}
+            onSignOut={handleSignOut}
+            onSelectDistrict={handleSelectDistrict}
+            onDismissOnboarding={handleDismissOnboarding}
+            onToggleCommandTerminal={setShowCommandTerminal}
+            onTouchInput={(moveX, moveZ, jump) => {
+              touchInputRef.current.moveX = moveX;
+              touchInputRef.current.moveZ = moveZ;
+              if (jump) touchInputRef.current.jump = true;
+            }}
+            onRestartOnboarding={() => setShowOnboarding(true)}
+          />
+        )}
+
+        {/* District Workspace Modal */}
+        {activeDistrict && activeDistrictMeta && (
+          <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#060911]/82 p-3 sm:p-6">
+            <div className="w-full max-w-6xl max-h-[90vh] flex flex-col bg-[#0b101c] border border-slate-700 rounded-2xl shadow-2xl overflow-hidden select-text">
+              {/* District Modal Top Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-b border-slate-800 bg-[#070b14]">
+                <div>
+                  <div className="font-display text-base sm:text-lg font-bold text-white">
+                    {activeDistrictMeta.name}
+                  </div>
+                  <div className="text-xs text-slate-400">
+                    {activeDistrictMeta.subtitle} · Officer: {activeDistrictMeta.officerName} ({activeDistrictMeta.officerTitle})
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  {activeDistrict !== 'admin' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setTeleportTarget(activeDistrict === 'genie-portal' ? 'vca-auth' : activeDistrict)
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 hover:border-sky-400 text-xs text-slate-200"
+                    >
+                      <MapPin className="w-3.5 h-3.5 text-sky-400" /> Teleport Avatar
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setActiveDistrict(null)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white"
+                  >
+                    <X className="w-3.5 h-3.5" /> Return to City
+                  </button>
+                </div>
+              </div>
+
+              {/* Scrollable District Workspace Body */}
+              <div className="flex-1 overflow-y-auto p-5">
+                {activeDistrict === 'city-hall' && (
+                  <CityHallWorkspace
+                    intake={workspace.intake}
+                    onUpdateIntake={(next) =>
+                      setWorkspace((prev) => ({
+                        ...prev,
+                        intake: next,
+                        passport: {
+                          ...prev.passport,
+                          legalName: next.proposedName || prev.passport.legalName,
+                          jurisdictionId: next.incorporationJurisdictionId,
+                        },
+                      }))
+                    }
+                    incorporationApps={workspace.incorporationApps}
+                    onSaveIncorporationApp={(app) =>
+                      setWorkspace((prev) => ({
+                        ...prev,
+                        incorporationApps: [
+                          app,
+                          ...prev.incorporationApps.filter((a) => a.id !== app.id),
+                        ],
+                        passport: {
+                          ...prev.passport,
+                          legalName: app.proposedName,
+                          jurisdictionId: app.jurisdictionId,
+                          entityType: app.structureId,
+                          verificationStatus: app.userAuthorizedSubmission
+                            ? 'Pending Official Evidence'
+                            : prev.passport.verificationStatus,
+                        },
+                      }))
+                    }
+                    complianceTasks={workspace.complianceTasks}
+                    onSetComplianceTasks={(tasks) =>
+                      setWorkspace((prev) => ({ ...prev, complianceTasks: tasks }))
+                    }
+                  />
+                )}
+
+                {activeDistrict === 'innovation' && (
+                  <InnovationWorkspace
+                    ideas={workspace.ideas}
+                    validationReports={workspace.validationReports}
+                    projects={workspace.projects}
+                    onSaveIdea={(idea) =>
+                      setWorkspace((prev) => ({
+                        ...prev,
+                        ideas: [idea, ...prev.ideas.filter((i) => i.id !== idea.id)],
+                      }))
+                    }
+                    onSaveValidationReport={(report) =>
+                      setWorkspace((prev) => ({
+                        ...prev,
+                        validationReports: [
+                          report,
+                          ...prev.validationReports.filter((r) => r.id !== report.id),
+                        ],
+                        ideas: prev.ideas.map((i) =>
+                          i.id === report.ideaId ? { ...i, status: 'Validated' } : i,
+                        ),
+                      }))
+                    }
+                    onPromoteToProject={(idea) =>
+                      setWorkspace((prev) => {
+                        const newProj: BusinessProject = {
+                          id: `proj-${Date.now()}`,
+                          name: idea.title,
+                          ideaId: idea.id,
+                          jurisdictionId: prev.intake.incorporationJurisdictionId,
+                          structureId:
+                            prev.intake.incorporationCountry === 'CA' ? 'ca-fed-corp' : 'us-llc',
+                          flareClassification: idea.flareProtocols.join(', ') || 'Flare Ecosystem',
+                          stage: 'MVP',
+                          regulatoryRiskStatus: 'Clear',
+                          regulatoryFlags: [],
+                          createdAt: new Date().toISOString(),
+                        };
+                        return {
+                          ...prev,
+                          intake: {
+                            ...prev.intake,
+                            proposedName: prev.intake.proposedName || idea.title,
+                            businessActivities: idea.proposedSolution,
+                          },
+                          ideas: prev.ideas.map((i) =>
+                            i.id === idea.id ? { ...i, status: 'Promoted' } : i,
+                          ),
+                          projects: [newProj, ...prev.projects],
+                        };
+                      })
+                    }
+                  />
+                )}
+
+                {(activeDistrict === 'flare' ||
+                  activeDistrict === 'vca-auth' ||
+                  activeDistrict === 'genie-portal') && (
+                  <FlareWorkspace
+                    key={activeDistrict}
+                    initialTab={
+                      activeDistrict === 'vca-auth'
+                        ? 'passport'
+                        : activeDistrict === 'genie-portal'
+                          ? 'genie'
+                          : 'network'
+                    }
+                    passport={workspace.passport}
+                    onUpdatePassport={(next) =>
+                      setWorkspace((prev) => ({ ...prev, passport: next }))
+                    }
+                  />
+                )}
+
+                {activeDistrict === 'developer' && (
+                  <DeveloperWorkspace
+                    devProjects={workspace.devProjects}
+                    onSaveDevProject={(proj) =>
+                      setWorkspace((prev) => ({
+                        ...prev,
+                        devProjects: [proj, ...prev.devProjects.filter((p) => p.id !== proj.id)],
+                      }))
+                    }
+                  />
+                )}
+
+                {activeDistrict === 'capital' && (
+                  <CapitalWorkspace
+                    assumptions={workspace.financialAssumptions}
+                    onUpdateAssumptions={(next) =>
+                      setWorkspace((prev) => ({ ...prev, financialAssumptions: next }))
+                    }
+                  />
+                )}
+
+                {activeDistrict === 'marketplace' && (
+                  <MarketplaceWorkspace
+                    customListings={workspace.customListings}
+                    onAddListing={(listing) =>
+                      setWorkspace((prev) => ({
+                        ...prev,
+                        customListings: [listing, ...prev.customListings],
+                      }))
+                    }
+                  />
+                )}
+
+                {activeDistrict === 'hq' && (
+                  <HeadquartersWorkspace
+                    agents={workspace.aiAgents}
+                    tasks={workspace.agentTasks}
+                    onSaveTask={(task) =>
+                      setWorkspace((prev) => ({
+                        ...prev,
+                        agentTasks: [task, ...prev.agentTasks],
+                      }))
+                    }
+                  />
+                )}
+
+                {(activeDistrict === 'legal' || activeDistrict === 'admin') && (
+                  <LegalAndAdminWorkspace onExportAllData={handleExportAllData} />
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </ErrorBoundary>
+  );
+}

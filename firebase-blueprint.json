@@ -1,0 +1,74 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated founder profile with PII isolated to owner and admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "avatarAccent": { "type": "string", "maxLength": 32 },
+        "onboardingPath": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "EntrepreneurWorkspace": {
+      "title": "EntrepreneurWorkspace",
+      "description": "Tenant-isolated business formation, ideas, validation reports, projects, Flare passport, and compliance records.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "exploredDistricts": { "type": "array", "description": "Visited districts (max 20)" },
+        "ideas": { "type": "array", "description": "Saved business ideas (max 50)" },
+        "validationReports": { "type": "array", "description": "Validation reports (max 25)" },
+        "projects": { "type": "array", "description": "Business projects (max 25)" },
+        "incorporationApps": { "type": "array", "description": "Prepared incorporation workflows (max 20)" },
+        "complianceTasks": { "type": "array", "description": "Compliance calendar tasks (max 100)" },
+        "aiAgents": { "type": "array", "description": "AI workforce roster (max 20)" },
+        "agentTasks": { "type": "array", "description": "AI workforce task deliverables (max 50)" },
+        "devProjects": { "type": "array", "description": "Developer district generated artifacts (max 25)" },
+        "intake": { "type": "object", "description": "Entrepreneur intake profile" },
+        "financialAssumptions": { "type": "object", "description": "Financial projection inputs" },
+        "passport": { "type": "object", "description": "VCA Corporate Passport state" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "createdAt", "updatedAt"]
+    },
+    "MarketplaceListing": {
+      "title": "MarketplaceListing",
+      "description": "Public sandbox/verified commercial service listing in the Genesis Global Marketplace.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerBusiness": { "type": "string", "maxLength": 120 },
+        "title": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 64 },
+        "priceCad": { "type": "number" },
+        "flareProtocolTag": { "type": "string", "maxLength": 64 },
+        "description": { "type": "string", "maxLength": 800 },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "verifiedCredentialRequired": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "sellerBusiness", "title", "category", "priceCad", "visibility", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-isolated founder profile."
+    },
+    "/users/{userId}/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/EntrepreneurWorkspace" },
+      "description": "Owner-isolated persistent business formation & execution workspace."
+    },
+    "/marketplaceListings/{listingId}": {
+      "schema": { "$ref": "#/entities/MarketplaceListing" },
+      "description": "Global Marketplace service listings."
+    }
+  }
+}

@@ -1,0 +1,1051 @@
+import { useEffect, useRef } from 'react';
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { CITY_DISTRICTS, type CityDistrictMeta } from './districts';
+import type { DistrictId } from '../domain/types';
+
+export interface SpatialPeer {
+  id: string;
+  name: string;
+  x: number;
+  z: number;
+  district: string;
+  accent: string;
+}
+
+export interface GenesisCityCanvasProps {
+  gameState: 'title' | 'playing' | 'paused';
+  qualityPreset: 'low' | 'medium' | 'high' | 'ultra';
+  cameraPerspective: 'third' | 'first';
+  dayNightMode: 'night' | 'dusk' | 'day';
+  hqLevel: number;
+  teleportTarget: DistrictId | null;
+  onTeleportComplete: () => void;
+  onSelectDistrict: (id: DistrictId) => void;
+  onNearDistrictChange: (district: CityDistrictMeta | null) => void;
+  onPlayerMove?: (x: number, z: number) => void;
+  peers: SpatialPeer[];
+  avatarAccent: string;
+  touchInputRef: React.MutableRefObject<{ moveX: number; moveZ: number; jump: boolean }>;
+}
+
+const _vec3A = new THREE.Vector3();
+const _vec3B = new THREE.Vector3();
+const _mat4 = new THREE.Matrix4();
+const _quat = new THREE.Quaternion();
+const _scale = new THREE.Vector3();
+const _color = new THREE.Color();
+
+function createRoadTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#0c1220';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle architectural grid lines
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i <= 512; i += 64) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i, 512);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, i);
+    ctx.lineTo(512, i);
+    ctx.stroke();
+  }
+
+  // Subtle micro-grain noise
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.025)';
+  for (let i = 0; i < 600; i++) {
+    ctx.fillRect((i * 73) % 512, (i * 137) % 512, 2, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(28, 28);
+  return tex;
+}
+
+function createContactShadowTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 60);
+  grad.addColorStop(0, 'rgba(0,0,0,0.68)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(canvas);
+}
+
+function buildCompositeAvatar(accentHex: number, shadowTex: THREE.CanvasTexture) {
+  const group = new THREE.Group();
+
+  const obsidianMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.72, metalness: 0.25 });
+  const armorMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.28, metalness: 0.85 });
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: accentHex,
+    emissive: accentHex,
+    emissiveIntensity: 0.9,
+    roughness: 0.2,
+    metalness: 0.4,
+  });
+
+  // Contact shadow disc
+  const shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(0.65, 20),
+    new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, opacity: 0.55, depthWrite: false }),
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.02;
+  group.add(shadow);
+
+  // Left & Right Legs (pivoted at hip)
+  const legGeo = new THREE.CapsuleGeometry(0.11, 0.52, 4, 8);
+  const leftLeg = new THREE.Mesh(legGeo, obsidianMat);
+  leftLeg.position.set(-0.18, 0.42, 0);
+  leftLeg.castShadow = true;
+  const rightLeg = new THREE.Mesh(legGeo, obsidianMat);
+  rightLeg.position.set(0.18, 0.42, 0);
+  rightLeg.castShadow = true;
+  group.add(leftLeg, rightLeg);
+
+  // Torso Jacket
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.23, 0.74, 8), obsidianMat);
+  torso.position.y = 1.1;
+  torso.castShadow = true;
+  group.add(torso);
+
+  // Metallic Shoulder Pauldron & Chest Trim
+  const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.22, 0.34), armorMat);
+  chestPlate.position.y = 1.32;
+  chestPlate.castShadow = true;
+  group.add(chestPlate);
+
+  // Glowing Spine/Chest Beacon
+  const coreLight = new THREE.Mesh(new THREE.OctahedronGeometry(0.1, 0), accentMat);
+  coreLight.position.set(0, 1.24, -0.19);
+  group.add(coreLight);
+
+  // Head & Visor
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 12), armorMat);
+  head.position.y = 1.72;
+  head.castShadow = true;
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.1, 0.16), accentMat);
+  visor.position.set(0, 1.74, -0.15);
+  group.add(head, visor);
+
+  return { group, leftLeg, rightLeg, torso, coreLight };
+}
+
+function buildCompositeDistrictBuilding(
+  district: CityDistrictMeta,
+  obsidianMat: THREE.MeshStandardMaterial,
+  silverMat: THREE.MeshStandardMaterial,
+  glassMat: THREE.MeshStandardMaterial,
+): { group: THREE.Group; animatedRing?: THREE.Object3D; hqCrown?: THREE.Object3D } {
+  const group = new THREE.Group();
+  group.position.set(...district.position);
+  group.userData.districtId = district.id;
+
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: district.accentHex,
+    emissive: district.accentHex,
+    emissiveIntensity: 1.2,
+    roughness: 0.25,
+    metalness: 0.5,
+  });
+
+  // 1. Stepped Base Plinth (Primary grounded footprint)
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 8.2, 0.9, 8), obsidianMat);
+  plinth.position.y = 0.45;
+  plinth.receiveShadow = true;
+  plinth.castShadow = true;
+  plinth.userData.districtId = district.id;
+  group.add(plinth);
+
+  const trimRing = new THREE.Mesh(new THREE.TorusGeometry(7.35, 0.12, 8, 32), accentMat);
+  trimRing.rotation.x = Math.PI / 2;
+  trimRing.position.y = 0.92;
+  group.add(trimRing);
+
+  let animatedRing: THREE.Object3D | undefined;
+  let hqCrown: THREE.Object3D | undefined;
+
+  if (district.id === 'flare') {
+    // Flare Network Centre: Monumental Central Spire + Orbiting Rings
+    const corePylon = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 3.2, 22, 8), obsidianMat);
+    corePylon.position.y = 11.9;
+    corePylon.castShadow = true;
+    corePylon.userData.districtId = district.id;
+    group.add(corePylon);
+
+    const glassCore = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.8, 16, 8), glassMat);
+    glassCore.position.y = 9.5;
+    group.add(glassCore);
+
+    const spireTip = new THREE.Mesh(new THREE.OctahedronGeometry(2.1, 0), accentMat);
+    spireTip.position.y = 25.5;
+    group.add(spireTip);
+
+    const orbitGroup = new THREE.Group();
+    orbitGroup.position.y = 16;
+    const ring1 = new THREE.Mesh(new THREE.TorusGeometry(5.2, 0.18, 10, 40), accentMat);
+    const ring2 = new THREE.Mesh(new THREE.TorusGeometry(4.1, 0.14, 10, 36), silverMat);
+    ring2.rotation.x = Math.PI / 3;
+    orbitGroup.add(ring1, ring2);
+    group.add(orbitGroup);
+    animatedRing = orbitGroup;
+
+    // 4 Corner Data Obelisks
+    for (let i = 0; i < 4; i++) {
+      const ang = (i * Math.PI) / 2 + Math.PI / 4;
+      const pylon = new THREE.Mesh(new THREE.BoxGeometry(1.1, 7.5, 1.1), silverMat);
+      pylon.position.set(Math.cos(ang) * 5.6, 4.6, Math.sin(ang) * 5.6);
+      pylon.castShadow = true;
+      group.add(pylon);
+    }
+  } else if (district.id === 'city-hall') {
+    // Genesis City Hall: Grand Colonnade + Cantilevered Dome & Beacon
+    const mainHall = new THREE.Mesh(new THREE.BoxGeometry(10.5, 9.5, 8.2), obsidianMat);
+    mainHall.position.y = 5.65;
+    mainHall.castShadow = true;
+    mainHall.userData.districtId = district.id;
+    group.add(mainHall);
+
+    const atriumGlass = new THREE.Mesh(new THREE.BoxGeometry(8.2, 7.6, 8.5), glassMat);
+    atriumGlass.position.y = 5.4;
+    group.add(atriumGlass);
+
+    for (let i = -2; i <= 2; i++) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 8.8, 10), silverMat);
+      col.position.set(i * 2.1, 5.3, 4.4);
+      col.castShadow = true;
+      group.add(col);
+    }
+
+    const cornice = new THREE.Mesh(new THREE.BoxGeometry(12.4, 1.1, 9.8), silverMat);
+    cornice.position.y = 10.9;
+    cornice.castShadow = true;
+    group.add(cornice);
+
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(3.4, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), glassMat);
+    dome.position.y = 11.45;
+    group.add(dome);
+
+    const crest = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.14, 8, 28), accentMat);
+    crest.position.set(0, 14.5, 0);
+    group.add(crest);
+    animatedRing = crest;
+  } else {
+    // Architectural Skyscraper & District Pavilion with 3-scale silhouette
+    const height = district.id === 'hq' ? 17 : district.id === 'capital' ? 19 : 14.5;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(8.2, height, 7.4), obsidianMat);
+    body.position.y = 0.9 + height / 2;
+    body.castShadow = true;
+    body.userData.districtId = district.id;
+    group.add(body);
+
+    const curtainWall = new THREE.Mesh(new THREE.BoxGeometry(7.2, height - 1.2, 7.7), glassMat);
+    curtainWall.position.y = 0.9 + height / 2;
+    group.add(curtainWall);
+
+    // Structural Metallic Ribs (Secondary silhouette)
+    for (const sx of [-3.9, 3.9]) {
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.65, height + 1.4, 8.1), silverMat);
+      rib.position.set(sx, 0.9 + height / 2, 0);
+      rib.castShadow = true;
+      group.add(rib);
+    }
+
+    // Illuminated District Marquee Collar
+    const collar = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.65, 8.4), accentMat);
+    collar.position.y = 0.9 + height * 0.72;
+    group.add(collar);
+
+    // Rooftop Crown / Antenna
+    const crown = new THREE.Group();
+    crown.position.y = 0.9 + height;
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 3.8, 2.2, 6), silverMat);
+    cap.position.y = 1.1;
+    const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.95, 0), accentMat);
+    beacon.position.y = 3.4;
+    crown.add(cap, beacon);
+    group.add(crown);
+    animatedRing = beacon;
+    if (district.id === 'hq') {
+      hqCrown = crown;
+    }
+  }
+
+  // Ground Entrance Portal Frame (facing central plaza)
+  const portalDir = new THREE.Vector3(-district.position[0], 0, -district.position[2]).normalize();
+  const portalGroup = new THREE.Group();
+  portalGroup.position.copy(portalDir).multiplyScalar(6.2);
+  portalGroup.lookAt(0, 0, 0);
+
+  const leftJamb = new THREE.Mesh(new THREE.BoxGeometry(0.55, 3.6, 0.55), silverMat);
+  leftJamb.position.set(-1.6, 1.8, 0);
+  const rightJamb = new THREE.Mesh(new THREE.BoxGeometry(0.55, 3.6, 0.55), silverMat);
+  rightJamb.position.set(1.6, 1.8, 0);
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.45, 0.65), accentMat);
+  lintel.position.set(0, 3.65, 0);
+  portalGroup.add(leftJamb, rightJamb, lintel);
+  group.add(portalGroup);
+
+  return { group, animatedRing, hqCrown };
+}
+
+export default function GenesisCityCanvas({
+  gameState,
+  qualityPreset,
+  cameraPerspective,
+  dayNightMode,
+  hqLevel,
+  teleportTarget,
+  onTeleportComplete,
+  onSelectDistrict,
+  onNearDistrictChange,
+  onPlayerMove,
+  peers,
+  avatarAccent,
+  touchInputRef,
+}: GenesisCityCanvasProps) {
+  const mountRef = useRef<HTMLDivElement | null>(null);
+
+  const propsRef = useRef({
+    gameState,
+    qualityPreset,
+    cameraPerspective,
+    dayNightMode,
+    hqLevel,
+    peers,
+    avatarAccent,
+    onSelectDistrict,
+    onNearDistrictChange,
+    onTeleportComplete,
+    onPlayerMove,
+  });
+  propsRef.current = {
+    gameState,
+    qualityPreset,
+    cameraPerspective,
+    dayNightMode,
+    hqLevel,
+    peers,
+    avatarAccent,
+    onSelectDistrict,
+    onNearDistrictChange,
+    onTeleportComplete,
+    onPlayerMove,
+  };
+
+  const pendingTeleportRef = useRef<DistrictId | null>(null);
+  useEffect(() => {
+    if (teleportTarget) {
+      pendingTeleportRef.current = teleportTarget;
+    }
+  }, [teleportTarget]);
+
+  useEffect(() => {
+    const container = mountRef.current;
+    if (!container) return;
+
+    const isSoftwareGl = (() => {
+      try {
+        const probe = document.createElement('canvas').getContext('webgl2');
+        if (!probe) return true;
+        const ext = probe.getExtension('WEBGL_debug_renderer_info');
+        const param = ext ? ext.UNMASKED_RENDERER_WEBGL : probe.RENDERER;
+        const gpu = String(probe.getParameter(param));
+        probe.getExtension('WEBGL_lose_context')?.loseContext();
+        return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+      } catch {
+        return true;
+      }
+    })();
+
+    const width = container.clientWidth || window.innerWidth;
+    const height = container.clientHeight || window.innerHeight;
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: !isSoftwareGl,
+      powerPreference: 'high-performance',
+    });
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(width, height);
+    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x070b14);
+    scene.fog = new THREE.FogExp2(0x070b14, 0.0085);
+
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmremGenerator.dispose();
+
+    const camera = new THREE.PerspectiveCamera(60, width / height, 0.25, 420);
+    camera.position.set(14, 28, 46);
+    camera.lookAt(-4, 7, -15);
+
+    // Warm/cool 3-point lighting rig
+    const hemiLight = new THREE.HemisphereLight(0x60a5fa, 0x0f172a, 0.75);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfff1e0, 1.9);
+    keyLight.position.set(42, 68, 38);
+    keyLight.castShadow = !isSoftwareGl;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.left = -65;
+    keyLight.shadow.camera.right = 65;
+    keyLight.shadow.camera.top = 65;
+    keyLight.shadow.camera.bottom = -65;
+    keyLight.shadow.camera.near = 5;
+    keyLight.shadow.camera.far = 180;
+    keyLight.shadow.bias = -0.0005;
+    keyLight.shadow.normalBias = 0.02;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.85);
+    rimLight.position.set(-45, 30, -55);
+    scene.add(rimLight);
+
+    // Materials
+    const roadTex = createRoadTexture();
+    roadTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    const shadowTex = createContactShadowTexture();
+
+    const groundMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: roadTex,
+      roughness: 0.78,
+      metalness: 0.18,
+    });
+    const obsidianMat = new THREE.MeshStandardMaterial({
+      color: 0x0f172a,
+      roughness: 0.62,
+      metalness: 0.45,
+    });
+    const silverMat = new THREE.MeshStandardMaterial({
+      color: 0xcbd5e1,
+      roughness: 0.24,
+      metalness: 0.88,
+    });
+    const glassMat = isSoftwareGl
+      ? new THREE.MeshStandardMaterial({
+          color: 0x1e3a8a,
+          roughness: 0.16,
+          metalness: 0.25,
+          transparent: true,
+          opacity: 0.72,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          color: 0x1e3a8a,
+          roughness: 0.12,
+          metalness: 0.15,
+          transparent: true,
+          opacity: 0.72,
+          clearcoat: 1.0,
+        });
+
+    // Extended Ground Plane (no rectangular box void)
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(280, 48), groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    // Central Plaza Ring (offset cleanly above roads at Y=0.045 to avoid Z-fighting)
+    const plazaDisc = new THREE.Mesh(
+      new THREE.RingGeometry(11, 24, 48),
+      new THREE.MeshStandardMaterial({
+        color: 0x13203d,
+        roughness: 0.74,
+        metalness: 0.22,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      }),
+    );
+    plazaDisc.rotation.x = -Math.PI / 2;
+    plazaDisc.position.y = 0.045;
+    scene.add(plazaDisc);
+
+    // Illuminated Avenue Guides connecting center to each district (kept below plazaDisc Y)
+    const avenueMat = new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.25,
+      roughness: 0.65,
+      metalness: 0.3,
+    });
+    for (const d of CITY_DISTRICTS) {
+      const dist = Math.hypot(d.position[0], d.position[2]);
+      const road = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.02, dist), avenueMat);
+      road.position.set(d.position[0] / 2, 0.015, d.position[2] / 2);
+      road.lookAt(d.position[0], 0.015, d.position[2]);
+      scene.add(road);
+    }
+
+    // Build All 9 Composite District Buildings + Clickables
+    const clickables: THREE.Object3D[] = [];
+    const animatedRings: THREE.Object3D[] = [];
+    let hqCrownRef: THREE.Object3D | undefined;
+
+    for (const d of CITY_DISTRICTS) {
+      const built = buildCompositeDistrictBuilding(d, obsidianMat, silverMat, glassMat);
+      scene.add(built.group);
+      clickables.push(built.group);
+      if (built.animatedRing) animatedRings.push(built.animatedRing);
+      if (built.hqCrown) hqCrownRef = built.hqCrown;
+
+      // District Officer NPC standing outside entrance
+      const officer = buildCompositeAvatar(d.accentHex, shadowTex);
+      const dir = new THREE.Vector3(-d.position[0], 0, -d.position[2]).normalize();
+      officer.group.position.set(
+        d.position[0] + dir.x * 8.2,
+        0,
+        d.position[2] + dir.z * 8.2,
+      );
+      officer.group.lookAt(0, 0, 0);
+      officer.group.userData.districtId = d.id;
+      scene.add(officer.group);
+    }
+
+    // Instanced Perimeter Metropolis Skyline Towers (44 background skyscrapers)
+    const skylineCount = 44;
+    const skylineGeo = new THREE.BoxGeometry(1, 1, 1);
+    const skylineMat = new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      roughness: 0.48,
+      metalness: 0.55,
+    });
+    const skylineInst = new THREE.InstancedMesh(skylineGeo, skylineMat, skylineCount);
+    for (let i = 0; i < skylineCount; i++) {
+      const angle = (i / skylineCount) * Math.PI * 2;
+      const radius = 78 + ((i * 17) % 45);
+      const w = 7 + (i % 5) * 2.2;
+      const h = 18 + ((i * 13) % 38);
+      const d = 7 + ((i * 3) % 4) * 2;
+      _vec3A.set(Math.cos(angle) * radius, h / 2, Math.sin(angle) * radius);
+      _quat.setFromAxisAngle(_vec3B.set(0, 1, 0), angle);
+      _scale.set(w, h, d);
+      _mat4.compose(_vec3A, _quat, _scale);
+      skylineInst.setMatrixAt(i, _mat4);
+      _color.setHex(i % 4 === 0 ? 0x1e3a8a : i % 7 === 0 ? 0x3b0764 : 0x0f172a);
+      skylineInst.setColorAt(i, _color);
+    }
+    skylineInst.computeBoundingSphere();
+    scene.add(skylineInst);
+
+    // Instanced Two-Part Boulevard Trees & Metallic Planters (28 instances)
+    const treeCount = 28;
+    const trunkGeo = new THREE.CylinderGeometry(0.18, 0.34, 1.1, 8);
+    const trunkMat = new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      roughness: 0.65,
+      metalness: 0.45,
+    });
+    const treeTrunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
+    const treeCanopyGeo = new THREE.ConeGeometry(1.05, 2.3, 6);
+    const treeMat = new THREE.MeshStandardMaterial({
+      color: 0x0ea5e9,
+      emissive: 0x0369a1,
+      emissiveIntensity: 0.35,
+      roughness: 0.65,
+      metalness: 0.2,
+    });
+    const treeInst = new THREE.InstancedMesh(treeCanopyGeo, treeMat, treeCount);
+    for (let i = 0; i < treeCount; i++) {
+      const angle = (i / treeCount) * Math.PI * 2;
+      const r = i % 2 === 0 ? 25.5 : 46;
+      const s = 0.85 + (i % 4) * 0.12;
+      _vec3A.set(Math.cos(angle) * r, 0.55 * s, Math.sin(angle) * r);
+      _quat.identity();
+      _scale.set(s, s, s);
+      _mat4.compose(_vec3A, _quat, _scale);
+      treeTrunkInst.setMatrixAt(i, _mat4);
+
+      _vec3A.set(Math.cos(angle) * r, 2.1 * s, Math.sin(angle) * r);
+      _mat4.compose(_vec3A, _quat, _scale);
+      treeInst.setMatrixAt(i, _mat4);
+    }
+    treeTrunkInst.computeBoundingSphere();
+    treeInst.computeBoundingSphere();
+    scene.add(treeTrunkInst, treeInst);
+
+    // Instanced Sky Traffic Shuttles (12 flying vehicles)
+    const shuttleCount = 12;
+    const shuttleGeo = new THREE.CapsuleGeometry(0.35, 1.8, 4, 8);
+    shuttleGeo.rotateZ(Math.PI / 2);
+    const shuttleMat = new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.9,
+      roughness: 0.2,
+      metalness: 0.8,
+    });
+    const shuttlesInst = new THREE.InstancedMesh(shuttleGeo, shuttleMat, shuttleCount);
+    shuttlesInst.frustumCulled = false;
+    scene.add(shuttlesInst);
+
+    // Player Avatar (spawns at (0, 0, 14) on wide open boulevard facing -Z toward Flare Centre & City Hall)
+    const player = buildCompositeAvatar(0x38bdf8, shadowTex);
+    player.group.position.set(0, 0, 14);
+    scene.add(player.group);
+
+    // Remote Multiplayer Peer Avatars Pool
+    const peerMeshes = new Map<string, ReturnType<typeof buildCompositeAvatar>>();
+
+    // Input & Physics State
+    const keys = new Set<string>();
+    let yaw = 0; // facing -Z initially
+    let pitch = 0.28;
+    let camDistance = 12.5;
+    let isDragging = false;
+    let dragMoved = false;
+    let lastMouseX = 0;
+    let lastMouseY = 0;
+    let playerVy = 0;
+    let isGrounded = true;
+    let walkDist = 0;
+    let clickMoveTarget: THREE.Vector3 | null = null;
+    let lastNearestId: DistrictId | null = null;
+    let lastPresenceEmit = 0;
+    const smoothCamPos = new THREE.Vector3(0, 14, 34);
+    const smoothLookAt = new THREE.Vector3(0, 2, -8);
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+        return;
+      }
+      keys.add(e.code);
+      if (e.code === 'KeyE' && propsRef.current.gameState === 'playing' && lastNearestId) {
+        propsRef.current.onSelectDistrict(lastNearestId);
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      keys.delete(e.code);
+    };
+
+    const clearInputs = () => {
+      keys.clear();
+      isDragging = false;
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (propsRef.current.gameState !== 'playing') return;
+      isDragging = true;
+      dragMoved = false;
+      lastMouseX = e.clientX;
+      lastMouseY = e.clientY;
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (!isDragging || propsRef.current.gameState !== 'playing') return;
+      const dx = e.clientX - lastMouseX;
+      const dy = e.clientY - lastMouseY;
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) dragMoved = true;
+      lastMouseX = e.clientX;
+      lastMouseY = e.clientY;
+      yaw -= dx * 0.0055;
+      pitch = THREE.MathUtils.clamp(pitch + dy * 0.004, -0.15, 0.85);
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      if (!isDragging) return;
+      isDragging = false;
+      if (dragMoved || propsRef.current.gameState !== 'playing') return;
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+
+      const hits = raycaster.intersectObjects(clickables, true);
+      if (hits.length > 0) {
+        let obj: THREE.Object3D | null = hits[0].object;
+        while (obj && !obj.userData.districtId) {
+          obj = obj.parent;
+        }
+        if (obj?.userData.districtId) {
+          propsRef.current.onSelectDistrict(obj.userData.districtId as DistrictId);
+          return;
+        }
+      }
+
+      // Ground click-to-move
+      const groundHits = raycaster.intersectObject(ground, false);
+      if (groundHits.length > 0) {
+        clickMoveTarget = groundHits[0].point.clone();
+        clickMoveTarget.y = 0;
+      }
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (propsRef.current.gameState !== 'playing') return;
+      camDistance = THREE.MathUtils.clamp(camDistance + e.deltaY * 0.01, 5.5, 28);
+    };
+
+    const onResize = () => {
+      if (!container) return;
+      const w = container.clientWidth || window.innerWidth;
+      const h = container.clientHeight || window.innerHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      renderer.render(scene, camera);
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', clearInputs);
+    window.addEventListener('resize', onResize);
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    renderer.domElement.addEventListener('wheel', onWheel, { passive: true });
+
+    if (!isSoftwareGl) {
+      renderer.compile(scene, camera);
+    }
+
+    let lastTimeMs = performance.now();
+    let elapsed = 0;
+    let frameId = 0;
+    let disposed = false;
+    let lastRenderedMode: string | null = null;
+
+    function afterDraw(cb: () => void) {
+      const gl = renderer.getContext() as WebGL2RenderingContext;
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      const startPoll = performance.now();
+      const poll = () => {
+        if (disposed) return;
+        const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+        if (state === gl.UNSIGNALED && performance.now() - startPoll < 160) {
+          frameId = window.setTimeout(poll, 8);
+        } else {
+          if (sync) gl.deleteSync(sync);
+          frameId = window.setTimeout(cb, 70);
+        }
+      };
+      frameId = window.setTimeout(poll, 8);
+    }
+
+    function tick() {
+      if (disposed) return;
+      const nowMs = performance.now();
+      const rawDt = Math.max(0.001, (nowMs - lastTimeMs) / 1000);
+      lastTimeMs = nowMs;
+      const dt = Math.min(rawDt, isSoftwareGl ? 0.25 : 0.05);
+      elapsed += dt;
+      const {
+        gameState: mode,
+        qualityPreset: quality,
+        cameraPerspective: perspective,
+        dayNightMode: lightingMode,
+        hqLevel: currHqLevel,
+        peers: activePeers,
+      } = propsRef.current;
+
+      // Update day/night atmosphere
+      if (lightingMode === 'day') {
+        (scene.background as THREE.Color).setHex(0x162642);
+        (scene.fog as THREE.FogExp2).color.setHex(0x162642);
+        keyLight.intensity = 2.4;
+        hemiLight.intensity = 1.05;
+      } else if (lightingMode === 'dusk') {
+        (scene.background as THREE.Color).setHex(0x121024);
+        (scene.fog as THREE.FogExp2).color.setHex(0x121024);
+        keyLight.intensity = 1.75;
+        hemiLight.intensity = 0.85;
+      } else {
+        (scene.background as THREE.Color).setHex(0x070b14);
+        (scene.fog as THREE.FogExp2).color.setHex(0x070b14);
+        keyLight.intensity = 1.9;
+        hemiLight.intensity = 0.75;
+      }
+
+      // Dynamic HQ scaling based on verified progression level
+      if (hqCrownRef) {
+        const targetCrownY = 17.9 + (currHqLevel - 1) * 0.8;
+        hqCrownRef.position.y = THREE.MathUtils.damp(hqCrownRef.position.y, targetCrownY, 4, dt);
+      }
+
+      // Animate District Holographic Rings & Sky Shuttles
+      for (let i = 0; i < animatedRings.length; i++) {
+        animatedRings[i].rotation.y += dt * (0.45 + (i % 3) * 0.15);
+      }
+
+      const activeShuttles = quality === 'low' ? 4 : shuttleCount;
+      for (let i = 0; i < shuttleCount; i++) {
+        if (i >= activeShuttles) {
+          _scale.set(0, 0, 0);
+          _mat4.compose(_vec3A.set(0, -50, 0), _quat.identity(), _scale);
+          shuttlesInst.setMatrixAt(i, _mat4);
+          continue;
+        }
+        const orbitR = 24 + (i % 4) * 14;
+        const ang = elapsed * (0.22 + (i % 3) * 0.08) + i * 1.1;
+        const alt = 19 + (i % 5) * 4.5 + Math.sin(elapsed * 1.4 + i) * 0.6;
+        _vec3A.set(Math.cos(ang) * orbitR, alt, Math.sin(ang) * orbitR);
+        _quat.setFromAxisAngle(_vec3B.set(0, 1, 0), -ang);
+        _scale.set(1, 1, 1);
+        _mat4.compose(_vec3A, _quat, _scale);
+        shuttlesInst.setMatrixAt(i, _mat4);
+      }
+      shuttlesInst.instanceMatrix.needsUpdate = true;
+
+      // Update multiplayer peers
+      const seenPeerIds = new Set<string>();
+      for (const peer of activePeers) {
+        seenPeerIds.add(peer.id);
+        let pm = peerMeshes.get(peer.id);
+        if (!pm) {
+          pm = buildCompositeAvatar(parseInt(peer.accent.replace('#', ''), 16) || 0x38bdf8, shadowTex);
+          scene.add(pm.group);
+          peerMeshes.set(peer.id, pm);
+        }
+        pm.group.position.x = THREE.MathUtils.damp(pm.group.position.x, peer.x, 8, dt);
+        pm.group.position.z = THREE.MathUtils.damp(pm.group.position.z, peer.z, 8, dt);
+      }
+      for (const [id, pm] of peerMeshes.entries()) {
+        if (!seenPeerIds.has(id)) {
+          scene.remove(pm.group);
+          peerMeshes.delete(id);
+        }
+      }
+
+      // Teleport handler
+      if (pendingTeleportRef.current) {
+        const dest = CITY_DISTRICTS.find((d) => d.id === pendingTeleportRef.current);
+        if (dest) {
+          player.group.position.set(...dest.spawnPoint);
+          clickMoveTarget = null;
+          playerVy = 0;
+          const dx = dest.position[0] - dest.spawnPoint[0];
+          const dz = dest.position[2] - dest.spawnPoint[2];
+          yaw = Math.atan2(-dx, -dz);
+        }
+        pendingTeleportRef.current = null;
+        propsRef.current.onTeleportComplete();
+      }
+
+      if (mode === 'title') {
+        // Live World Camera Tour flyover framed cleanly above southern plaza
+        const flyAngle = 0.25 + elapsed * 0.12;
+        _vec3A.set(Math.sin(flyAngle) * 48, 28 + Math.sin(elapsed * 0.3) * 2, Math.cos(flyAngle) * 48);
+        camera.position.lerp(_vec3A, 1 - Math.exp(-3 * dt));
+        camera.lookAt(-4, 7, -15);
+      } else if (mode === 'playing') {
+        // Movement input
+        let moveForward = 0;
+        let moveRight = 0;
+        if (keys.has('KeyW') || keys.has('ArrowUp')) moveForward += 1;
+        if (keys.has('KeyS') || keys.has('ArrowDown')) moveForward -= 1;
+        if (keys.has('KeyD') || keys.has('ArrowRight')) moveRight += 1;
+        if (keys.has('KeyA') || keys.has('ArrowLeft')) moveRight -= 1;
+
+        moveForward += touchInputRef.current.moveZ;
+        moveRight += touchInputRef.current.moveX;
+
+        const isSprinting = keys.has('ShiftLeft') || keys.has('ShiftRight');
+        const speed = isSprinting ? 18 : 11;
+
+        if (Math.abs(moveForward) > 0.05 || Math.abs(moveRight) > 0.05) {
+          clickMoveTarget = null;
+          const sinY = Math.sin(yaw);
+          const cosY = Math.cos(yaw);
+          const worldDx = -sinY * moveForward + cosY * moveRight;
+          const worldDz = -cosY * moveForward - sinY * moveRight;
+          const len = Math.hypot(worldDx, worldDz) || 1;
+          const vx = (worldDx / len) * speed * dt;
+          const vz = (worldDz / len) * speed * dt;
+
+          const nextX = player.group.position.x + vx;
+          const nextZ = player.group.position.z + vz;
+
+          // Building footprint collision check
+          let blocked = Math.hypot(nextX, nextZ) > 95;
+          for (const d of CITY_DISTRICTS) {
+            const dist = Math.hypot(nextX - d.position[0], nextZ - d.position[2]);
+            if (dist < d.footprintRadius) {
+              blocked = true;
+              break;
+            }
+          }
+          if (!blocked) {
+            player.group.position.x = nextX;
+            player.group.position.z = nextZ;
+            walkDist += Math.hypot(vx, vz);
+          }
+
+          const targetRot = Math.atan2(-worldDx, -worldDz);
+          let diff = targetRot - player.group.rotation.y;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          player.group.rotation.y += diff * (1 - Math.exp(-12 * dt));
+        } else if (clickMoveTarget) {
+          const dx = clickMoveTarget.x - player.group.position.x;
+          const dz = clickMoveTarget.z - player.group.position.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < 0.6) {
+            clickMoveTarget = null;
+          } else {
+            const step = Math.min(dist, speed * dt);
+            const nextX = player.group.position.x + (dx / dist) * step;
+            const nextZ = player.group.position.z + (dz / dist) * step;
+            let blocked = false;
+            for (const d of CITY_DISTRICTS) {
+              if (Math.hypot(nextX - d.position[0], nextZ - d.position[2]) < d.footprintRadius) {
+                blocked = true;
+                break;
+              }
+            }
+            if (!blocked) {
+              player.group.position.x = nextX;
+              player.group.position.z = nextZ;
+              walkDist += step;
+              player.group.rotation.y = Math.atan2(-dx, -dz);
+            } else {
+              clickMoveTarget = null;
+            }
+          }
+        }
+
+        // Jump & Gravity
+        if ((keys.has('Space') || touchInputRef.current.jump) && isGrounded) {
+          playerVy = 8.4;
+          isGrounded = false;
+          touchInputRef.current.jump = false;
+        }
+        playerVy -= 22 * dt;
+        player.group.position.y += playerVy * dt;
+        if (player.group.position.y <= 0) {
+          player.group.position.y = 0;
+          playerVy = 0;
+          isGrounded = true;
+        }
+
+        // Gait swing synced to distance traveled
+        const swing = Math.sin(walkDist * 2.6) * 0.45;
+        player.leftLeg.rotation.x = swing;
+        player.rightLeg.rotation.x = -swing;
+
+        // Proximity district check
+        let nearest: CityDistrictMeta | null = null;
+        let nearestDist = 16;
+        for (const d of CITY_DISTRICTS) {
+          const dist = Math.hypot(
+            player.group.position.x - d.position[0],
+            player.group.position.z - d.position[2],
+          );
+          if (dist < nearestDist) {
+            nearestDist = dist;
+            nearest = d;
+          }
+        }
+        if ((nearest?.id ?? null) !== lastNearestId) {
+          lastNearestId = nearest?.id ?? null;
+          propsRef.current.onNearDistrictChange(nearest);
+        }
+
+        // Throttled presence callback
+        if (elapsed - lastPresenceEmit > 0.6) {
+          lastPresenceEmit = elapsed;
+          propsRef.current.onPlayerMove?.(player.group.position.x, player.group.position.z);
+        }
+
+        // Camera follow with exponential damping
+        if (perspective === 'first') {
+          player.group.visible = false;
+          _vec3A.set(
+            player.group.position.x,
+            player.group.position.y + 1.75,
+            player.group.position.z,
+          );
+          _vec3B.set(
+            _vec3A.x - Math.sin(yaw) * Math.cos(pitch) * 8,
+            _vec3A.y - Math.sin(pitch) * 6,
+            _vec3A.z - Math.cos(yaw) * Math.cos(pitch) * 8,
+          );
+          camera.position.copy(_vec3A);
+          camera.lookAt(_vec3B);
+        } else {
+          player.group.visible = true;
+          const desiredCamX = player.group.position.x + Math.sin(yaw) * Math.cos(pitch) * camDistance;
+          const desiredCamY = Math.max(2.0, player.group.position.y + 2.2 + Math.sin(pitch) * camDistance);
+          const desiredCamZ = player.group.position.z + Math.cos(yaw) * Math.cos(pitch) * camDistance;
+          const dampFactor = 1 - Math.exp(-9 * dt);
+          smoothCamPos.lerp(_vec3A.set(desiredCamX, desiredCamY, desiredCamZ), dampFactor);
+          smoothLookAt.lerp(
+            _vec3B.set(player.group.position.x, player.group.position.y + 1.6, player.group.position.z),
+            dampFactor,
+          );
+          camera.position.copy(smoothCamPos);
+          camera.lookAt(smoothLookAt);
+        }
+      }
+
+      if (isSoftwareGl && mode === 'paused' && lastRenderedMode === 'paused') {
+        frameId = window.setTimeout(tick, 220);
+        return;
+      }
+      lastRenderedMode = mode;
+
+      renderer.render(scene, camera);
+
+      if (isSoftwareGl) {
+        afterDraw(tick);
+      } else {
+        frameId = requestAnimationFrame(tick);
+      }
+    }
+
+    tick();
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(frameId);
+      clearTimeout(frameId);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', clearInputs);
+      window.removeEventListener('resize', onResize);
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      renderer.domElement.removeEventListener('wheel', onWheel);
+      if (renderer.domElement.parentNode === container) {
+        container.removeChild(renderer.domElement);
+      }
+      renderer.dispose();
+    };
+  }, []);
+
+  return (
+    <div
+      ref={mountRef}
+      data-testid="genesis-city-canvas"
+      className="fixed inset-0 w-full h-full bg-[#070b14]"
+    />
+  );
+}
