@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { MapPin, X } from 'lucide-react';
+import InteriorStudio from './world/InteriorStudio';
+import { DEFAULT_HUMAN, normalizeHuman, type HumanAppearance } from './world/humanAvatar';
 import GenesisCityCanvas, { type SpatialPeer } from './world/GenesisCityCanvas';
 import { getDistrictMeta, type CityDistrictMeta } from './world/districts';
 import TitleScreen from './components/TitleScreen';
@@ -150,6 +152,7 @@ export default function App() {
     isAutostart ? 'playing' : 'title',
   );
   const [activeDistrict, setActiveDistrict] = useState<DistrictId | null>(null);
+  const [interiorDistrict,setInteriorDistrict]=useState<DistrictId|null>(null);
   const [selectedCitizen,setSelectedCitizen]=useState<string|null>(null);
   const [nearDistrict, setNearDistrict] = useState<CityDistrictMeta | null>(null);
   const [teleportTarget, setTeleportTarget] = useState<DistrictId | null>(null);
@@ -165,6 +168,8 @@ export default function App() {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showCommandTerminal, setShowCommandTerminal] = useState(false);
   const [characterOpen,setCharacterOpen]=useState(false);
+  const [human,setHuman]=useState<HumanAppearance>(()=>{try{return normalizeHuman(JSON.parse(localStorage.getItem('genesis_human_v1')||'null'));}catch{return DEFAULT_HUMAN;}});
+  useEffect(()=>{try{localStorage.setItem('genesis_human_v1',JSON.stringify(human));}catch{}},[human]);
   const [character,setCharacter]=useState(()=>{
     const defaults={accent:'#38bdf8',suit:'#0f172a',armor:'#cbd5e1',helmet:'standard' as 'standard'|'pilot'|'executive'};
     try {
@@ -310,6 +315,7 @@ export default function App() {
       }
 
       if (gameState === 'title') return;
+      if(interiorDistrict){if(e.key==='Escape'){if(activeDistrict)setActiveDistrict(null);else{setTeleportTarget(interiorDistrict);setInteriorDistrict(null);}}return;}
 
       if (e.key === 'Escape') {
         if (showCommandTerminal) {
@@ -334,7 +340,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [gameState, activeDistrict, showCommandTerminal]);
+  }, [gameState, activeDistrict, showCommandTerminal,interiorDistrict]);
 
   const progression = useMemo(
     () =>
@@ -372,6 +378,9 @@ export default function App() {
         : { ...prev, exploredDistricts: [...prev.exploredDistricts, id] },
     );
   }, []);
+
+  const enterInterior=useCallback((id:DistrictId)=>{if(!getDistrictMeta(id)){handleSelectDistrict(id,false);return;}setInteriorDistrict(id);setActiveDistrict(null);setSelectedCitizen(null);setCharacterOpen(false);setTeleportTarget(null);setWorkspace(prev=>prev.exploredDistricts.includes(id)?prev:{...prev,exploredDistricts:[...prev.exploredDistricts,id]});},[handleSelectDistrict]);
+  const exitInterior=()=>{if(interiorDistrict)setTeleportTarget(interiorDistrict);setActiveDistrict(null);setInteriorDistrict(null);};
 
   const handleDismissOnboarding = useCallback(
     (targetDistrict?: DistrictId) => {
@@ -451,14 +460,16 @@ export default function App() {
       <div className="relative w-screen h-screen overflow-hidden bg-[#070b14] text-slate-100 select-none">
         {/* Full-bleed 3D Three.js Genesis City Canvas */}
         <GenesisCityCanvas
-          gameState={activeDistrict || showOnboarding || showCommandTerminal ? 'paused' : gameState}
+          gameState={interiorDistrict || activeDistrict || showOnboarding || showCommandTerminal ? 'paused' : gameState}
+          suspended={!!interiorDistrict}
+          avatarAppearance={human}
           qualityPreset={qualityPreset}
           cameraPerspective={cameraPerspective}
           dayNightMode={dayNightMode}
           hqLevel={progression.level}
           teleportTarget={teleportTarget}
           onTeleportComplete={() => setTeleportTarget(null)}
-          onSelectDistrict={(id) => handleSelectDistrict(id, false)}
+          onSelectDistrict={enterInterior}
           onNearDistrictChange={setNearDistrict}
           onPlayerMove={handlePlayerMove}
           peers={peers}
@@ -481,7 +492,7 @@ export default function App() {
         )}
 
         {/* Active Gameplay Perimeter HUD */}
-        {gameState !== 'title' && (
+        {gameState !== 'title' && !interiorDistrict && (
           <GenesisHud
             progression={progression}
             proposedBusinessName={workspace.intake.proposedName}
@@ -525,18 +536,23 @@ export default function App() {
           />
         )}
 
-        {gameState !== 'title' && !activeDistrict && !showOnboarding && !showCommandTerminal && (
+        {gameState !== 'title' && !interiorDistrict && !activeDistrict && !showOnboarding && !showCommandTerminal && (
           <div className="fixed bottom-24 right-4 z-20 pointer-events-auto">
             <button type="button" className="rounded-lg border border-sky-500 bg-slate-950/95 px-4 py-2 text-xs font-bold" onClick={()=>{setCharacterOpen(v=>!v);setCameraPerspective('third');}}>Character Studio</button>
             {characterOpen&&<div className="mt-2 max-w-xs rounded-xl border border-slate-600 bg-slate-950/95 p-4 space-y-3 select-text">
               <div className="flex justify-between gap-4"><strong>Customize character</strong><button aria-label="Close character studio" onClick={()=>setCharacterOpen(false)}>✕</button></div>
               <p className="text-xs text-slate-400">Changes apply to your 3D avatar immediately and save on this device.</p>
               {(['accent','suit','armor'] as const).map(field=><label key={field} className="flex justify-between capitalize">{field}<input type="color" value={character[field]} onChange={e=>setCharacter(v=>({...v,[field]:e.target.value}))}/></label>)}
-              <label className="block">Helmet style<select value={character.helmet} onChange={e=>setCharacter(v=>({...v,helmet:e.target.value as typeof v.helmet}))} className="block w-full mt-1 bg-slate-900 rounded p-2"><option value="standard">Genesis standard</option><option value="pilot">Pilot</option><option value="executive">Executive</option></select></label>
-              <button className="text-sky-300 text-xs" onClick={()=>setCharacter({accent:'#38bdf8',suit:'#0f172a',armor:'#cbd5e1',helmet:'standard'})}>Restore default</button>
+              <label className="block">Outfit<select value={human.outfit} onChange={e=>setHuman(v=>({...v,outfit:e.target.value as HumanAppearance['outfit']}))} className="block w-full bg-slate-900 rounded p-2"><option value="business">Business attire</option><option value="casual">Casual clothing</option><option value="armor">Futuristic armor</option></select></label>
+              {(['skin','hair'] as const).map(field=><label key={field} className="flex justify-between capitalize">{field}<input type="color" value={human[field]} onChange={e=>setHuman(v=>({...v,[field]:e.target.value}))}/></label>)}
+              <label className="block">Hair style<select className="block w-full bg-slate-900 rounded p-2" value={human.hairStyle} onChange={e=>setHuman(v=>({...v,hairStyle:e.target.value as HumanAppearance['hairStyle']}))}><option value="short">Short</option><option value="long">Long</option><option value="bald">Bald</option></select></label>
+              {human.outfit==='armor'&&<label className="block">Helmet style<select value={character.helmet} onChange={e=>setCharacter(v=>({...v,helmet:e.target.value as typeof v.helmet}))} className="block w-full mt-1 bg-slate-900 rounded p-2"><option value="standard">Genesis standard</option><option value="pilot">Pilot</option><option value="executive">Executive</option></select></label>}
+              <button className="text-sky-300 text-xs" onClick={()=>{setCharacter({accent:'#38bdf8',suit:'#0f172a',armor:'#cbd5e1',helmet:'standard'});setHuman(DEFAULT_HUMAN);}}>Restore default</button>
             </div>}
           </div>
         )}
+
+        {interiorDistrict&&<InteriorStudio key={interiorDistrict} district={interiorDistrict} appearance={human} suit={character.suit} accent={character.accent} quality={qualityPreset} paused={!!activeDistrict} onExit={exitInterior} onServices={()=>handleSelectDistrict(interiorDistrict,false)}/>}
 
         {/* District Workspace Modal */}
         {activeDistrict && activeDistrictMeta && (
@@ -553,7 +569,8 @@ export default function App() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  {activeDistrict !== 'admin' && (
+                  {!interiorDistrict && getDistrictMeta(activeDistrict) && <button type="button" onClick={()=>enterInterior(activeDistrict)} className="rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-bold">Enter 3D Building</button>}
+                  {!interiorDistrict && activeDistrict !== 'admin' && (
                     <button
                       type="button"
                       onClick={() =>
@@ -569,7 +586,7 @@ export default function App() {
                     onClick={() => {setActiveDistrict(null);setSelectedCitizen(null);}}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white"
                   >
-                    <X className="w-3.5 h-3.5" /> Return to City
+                    <X className="w-3.5 h-3.5" /> {interiorDistrict?'Return to Building':'Return to City'}
                   </button>
                 </div>
               </div>
