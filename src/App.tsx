@@ -150,6 +150,7 @@ export default function App() {
     isAutostart ? 'playing' : 'title',
   );
   const [activeDistrict, setActiveDistrict] = useState<DistrictId | null>(null);
+  const [selectedCitizen,setSelectedCitizen]=useState<string|null>(null);
   const [nearDistrict, setNearDistrict] = useState<CityDistrictMeta | null>(null);
   const [teleportTarget, setTeleportTarget] = useState<DistrictId | null>(null);
   const [playerPos, setPlayerPos] = useState({ x: 0, z: 14 });
@@ -461,6 +462,8 @@ export default function App() {
           onNearDistrictChange={setNearDistrict}
           onPlayerMove={handlePlayerMove}
           peers={peers}
+          agents={workspace.aiAgents}
+          onSelectAgent={id=>{setSelectedCitizen(id);setActiveDistrict('hq');}}
           avatarAccent={character.accent}
           avatarSuit={character.suit}
           avatarArmor={character.armor}
@@ -563,7 +566,7 @@ export default function App() {
                   )}
                   <button
                     type="button"
-                    onClick={() => setActiveDistrict(null)}
+                    onClick={() => {setActiveDistrict(null);setSelectedCitizen(null);}}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white"
                   >
                     <X className="w-3.5 h-3.5" /> Return to City
@@ -723,6 +726,7 @@ export default function App() {
                 {activeDistrict === 'hq' && (
                   <HeadquartersWorkspace
                     agents={workspace.aiAgents}
+                    initialAgentId={selectedCitizen}
                     tasks={workspace.agentTasks}
                     onSaveAgent={(agent) => setWorkspace(prev => ({...prev, aiAgents: prev.aiAgents.some(a=>a.id===agent.id) ? prev.aiAgents.map(a=>a.id===agent.id?agent:a) : [agent,...prev.aiAgents].slice(0,20)}))}
                     onSaveTask={(task) =>
