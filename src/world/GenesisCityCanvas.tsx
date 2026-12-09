@@ -31,6 +31,9 @@ export interface GenesisCityCanvasProps {
   onPlayerMove?: (x: number, z: number) => void;
   peers: SpatialPeer[];
   avatarAccent: string;
+  avatarSuit?: string;
+  avatarArmor?: string;
+  avatarHelmet?: 'standard'|'pilot'|'executive';
   touchInputRef: React.MutableRefObject<{ moveX: number; moveZ: number; jump: boolean }>;
 }
 
@@ -144,7 +147,16 @@ function buildCompositeAvatar(accentHex: number, shadowTex: THREE.CanvasTexture)
   visor.position.set(0, 1.74, -0.15);
   group.add(head, visor);
 
-  return { group, leftLeg, rightLeg, torso, coreLight };
+  // Articulated arms, boots and customizable helmet geometry.
+  for (const side of [-1,1]) {
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(.10,.48,4,8),obsidianMat);
+    arm.position.set(side*.35,1.02,0); arm.rotation.z=side*.12;group.add(arm);
+    const cuff = new THREE.Mesh(new THREE.BoxGeometry(.21,.17,.23),armorMat);
+    cuff.position.set(side*.39,.76,0);group.add(cuff);
+    const boot=new THREE.Mesh(new THREE.BoxGeometry(.23,.16,.35),obsidianMat);
+    boot.position.set(side*.18,.10,-.06);group.add(boot);
+  }
+  return { group, leftLeg, rightLeg, torso, coreLight, obsidianMat, armorMat, accentMat, head, visor };
 }
 
 function buildCompositeDistrictBuilding(
@@ -318,6 +330,9 @@ export default function GenesisCityCanvas({
   onPlayerMove,
   peers,
   avatarAccent,
+  avatarSuit,
+  avatarArmor,
+  avatarHelmet,
   touchInputRef,
 }: GenesisCityCanvasProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -330,6 +345,9 @@ export default function GenesisCityCanvas({
     hqLevel,
     peers,
     avatarAccent,
+  avatarSuit,
+  avatarArmor,
+  avatarHelmet,
     onSelectDistrict,
     onNearDistrictChange,
     onTeleportComplete,
@@ -343,6 +361,9 @@ export default function GenesisCityCanvas({
     hqLevel,
     peers,
     avatarAccent,
+  avatarSuit,
+  avatarArmor,
+  avatarHelmet,
     onSelectDistrict,
     onNearDistrictChange,
     onTeleportComplete,
@@ -600,6 +621,7 @@ export default function GenesisCityCanvas({
 
     // Player Avatar (spawns at (0, 0, 14) on wide open boulevard facing -Z toward Flare Centre & City Hall)
     const player = buildCompositeAvatar(0x38bdf8, shadowTex);
+    let characterKey = '';
     player.group.position.set(0, 0, 14);
     scene.add(player.group);
 
@@ -775,6 +797,17 @@ export default function GenesisCityCanvas({
         appliedQuality = quality;
       }
       cinematic.update(elapsed, lightingMode, quality, isSoftwareGl);
+
+      const look=propsRef.current;
+      const nextCharacterKey=[look.avatarAccent,look.avatarSuit,look.avatarArmor,look.avatarHelmet].join('|');
+      if(nextCharacterKey!==characterKey){
+        player.accentMat.color.set(look.avatarAccent);player.accentMat.emissive.set(look.avatarAccent);
+        player.obsidianMat.color.set(look.avatarSuit||'#0f172a');player.armorMat.color.set(look.avatarArmor||'#cbd5e1');
+        const style=look.avatarHelmet||'standard';
+        player.head.scale.set(style==='pilot'?1.2:1,style==='executive'?1.16:1,style==='pilot'?1.15:1);
+        player.visor.scale.set(style==='pilot'?1.3:style==='executive'?.75:1,style==='pilot'?1.6:style==='executive'?.6:1,1);
+        characterKey=nextCharacterKey;
+      }
 
       // Update day/night atmosphere
       if (lightingMode === 'day') {
