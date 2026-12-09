@@ -43,7 +43,7 @@ export interface GenesisCityCanvasProps {
   avatarSuit?: string;
   avatarArmor?: string;
   avatarHelmet?: 'standard'|'pilot'|'executive';
-  touchInputRef: React.MutableRefObject<{ moveX: number; moveZ: number; jump: boolean }>;
+  touchInputRef: React.MutableRefObject<{ moveX: number; moveZ: number; jump: boolean; lookX:number;lookY:number;interact:boolean }>;
 }
 
 const _vec3A = new THREE.Vector3();
@@ -567,6 +567,7 @@ export default function GenesisCityCanvas({
     let previousMode: string|undefined, previousPerspective: string|undefined;
     let gamepadJump=false;
     let isDragging = false;
+    let lookPointer:number|null=null;
     let dragMoved = false;
     let lastMouseX = 0;
     let lastMouseY = 0;
@@ -603,7 +604,8 @@ export default function GenesisCityCanvas({
 
     const clearInputs = () => {
       keys.clear();
-      isDragging = false;
+      isDragging = false;lookPointer=null;
+      touchInputRef.current.lookX=touchInputRef.current.lookY=0;touchInputRef.current.interact=false;
       jumpQueued=false;
       velocityX=velocityZ=0;
       touchInputRef.current.moveX=touchInputRef.current.moveZ=0;
@@ -611,7 +613,8 @@ export default function GenesisCityCanvas({
     };
 
     const onPointerDown = (e: PointerEvent) => {
-      if (propsRef.current.gameState !== 'playing' || e.button!==0) return;
+      if (propsRef.current.gameState !== 'playing' || e.button!==0 || lookPointer!==null) return;
+      lookPointer=e.pointerId;renderer.domElement.setPointerCapture?.(e.pointerId);
       isDragging = true;
       dragMoved = false;
       lastMouseX = e.clientX;
@@ -619,7 +622,7 @@ export default function GenesisCityCanvas({
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (!isDragging || propsRef.current.gameState !== 'playing') return;
+      if (!isDragging || lookPointer!==e.pointerId || propsRef.current.gameState !== 'playing') return;
       const dx = e.clientX - lastMouseX;
       const dy = e.clientY - lastMouseY;
       if (Math.abs(dx) > 3 || Math.abs(dy) > 3) dragMoved = true;
@@ -630,8 +633,8 @@ export default function GenesisCityCanvas({
     };
 
     const onPointerUp = (e: PointerEvent) => {
-      if (!isDragging) return;
-      isDragging = false;
+      if (!isDragging || lookPointer!==e.pointerId) return;
+      isDragging = false;lookPointer=null;
       if (dragMoved || propsRef.current.gameState !== 'playing') return;
 
       const rect = renderer.domElement.getBoundingClientRect();
@@ -751,6 +754,12 @@ export default function GenesisCityCanvas({
       street.update(elapsed,quality,clickMoveTarget);
       citizens.sync(propsRef.current.agents,elapsed,mode==='paused'?0:dt,lightingMode,quality,player.group.position);
 
+      if(mode==='playing'){
+        yaw-=touchInputRef.current.lookX*.006;
+        pitch=THREE.MathUtils.clamp(pitch+touchInputRef.current.lookY*.004,-.15,.85);
+        if(touchInputRef.current.interact){const agent=citizens.nearest(player.group.position);if(agent)propsRef.current.onSelectAgent(agent);else if(lastNearestId)propsRef.current.onSelectDistrict(lastNearestId);}
+      }
+      touchInputRef.current.lookX=touchInputRef.current.lookY=0;touchInputRef.current.interact=false;
       const look=propsRef.current;
       const nextCharacterKey=JSON.stringify([look.avatarAccent,look.avatarSuit,look.avatarArmor,look.avatarHelmet,look.avatarAppearance]);
       if(nextCharacterKey!==characterKey){
@@ -1028,7 +1037,7 @@ export default function GenesisCityCanvas({
     <div
       ref={mountRef}
       data-testid="genesis-city-canvas"
-      className="fixed inset-0 w-full h-full bg-[#070b14]"
+      className="fixed inset-0 w-full h-full bg-[#070b14] touch-none"
     />
   );
 }
