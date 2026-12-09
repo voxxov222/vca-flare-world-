@@ -1,3 +1,4 @@
+import TouchNavigation from './TouchNavigation';
 import { useState } from 'react';
 import {
   Building2,
@@ -332,59 +333,9 @@ export default function GenesisHud({
 
       {/* BOTTOM PERIMETER: Proximity Prompt + Collapsible District Dock + Mobile Touch Controls */}
       <div className="flex flex-col items-center gap-2.5">
-        {/* Mobile Touch Controls on narrow viewports */}
-        <div className="md:hidden w-full flex items-end justify-between px-1 pointer-events-none">
-          <div className="pointer-events-auto grid grid-cols-3 gap-1 bg-[#0b101c]/90 border border-slate-700/80 p-1.5 rounded-xl">
-            <div />
-            <button
-              type="button"
-              aria-label="Move Forward"
-              onPointerDown={() => onTouchInput(0, 1)}
-              onPointerUp={() => onTouchInput(0, 0)}
-              onPointerLeave={() => onTouchInput(0, 0)}
-              className="p-2.5 rounded-lg bg-slate-800 active:bg-blue-600 text-white"
-            >
-              <ArrowUp className="w-4 h-4" />
-            </button>
-            <div />
-            <button
-              type="button"
-              aria-label="Move Left"
-              onPointerDown={() => onTouchInput(-1, 0)}
-              onPointerUp={() => onTouchInput(0, 0)}
-              onPointerLeave={() => onTouchInput(0, 0)}
-              className="p-2.5 rounded-lg bg-slate-800 active:bg-blue-600 text-white"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              aria-label="Move Backward"
-              onPointerDown={() => onTouchInput(0, -1)}
-              onPointerUp={() => onTouchInput(0, 0)}
-              onPointerLeave={() => onTouchInput(0, 0)}
-              className="p-2.5 rounded-lg bg-slate-800 active:bg-blue-600 text-white"
-            >
-              <ArrowDown className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              aria-label="Move Right"
-              onPointerDown={() => onTouchInput(1, 0)}
-              onPointerUp={() => onTouchInput(0, 0)}
-              onPointerLeave={() => onTouchInput(0, 0)}
-              className="p-2.5 rounded-lg bg-slate-800 active:bg-blue-600 text-white"
-            >
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
-          <button
-            type="button"
-            onClick={() => onTouchInput(0, 0, true)}
-            className="pointer-events-auto px-4 py-3 rounded-xl bg-blue-600/95 text-white text-xs font-bold border border-sky-400/50"
-          >
-            Jump
-          </button>
+        {/* Touch navigation remains available on landscape phones and tablets. */}
+        <div className="w-full flex md:hidden [@media(pointer:coarse)]:flex pointer-events-none">
+          <TouchNavigation disabled={isPaused||showOnboarding||showCommandTerminal} onMove={(x,z)=>onTouchInput(x,z)} onLook={onTouchLook} onJump={()=>onTouchJump()} onInteract={onTouchInteract}/>
         </div>
 
         {/* Contextual Proximity Prompt */}
