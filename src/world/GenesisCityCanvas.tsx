@@ -9,8 +9,9 @@ import { createCinematicEnvironment, detailDistrict } from './cinematicEnvironme
 import { moveWithCollision, cameraFraction, dampAngle, blocked } from './movement';
 import { createStreetLife } from './streetLife';
 import { CITY_DISTRICTS, type CityDistrictMeta } from './districts';
-import type { DistrictId, AIAgentWorker } from '../domain/types';
+import type { DistrictId, AIAgentWorker, AgentTask } from '../domain/types';
 import { createLivingCitizens } from './livingCitizens';
+import { createAgentWorkstations } from './agentWorkstations';
 
 export interface SpatialPeer {
   id: string;
@@ -34,6 +35,7 @@ export interface GenesisCityCanvasProps {
   onPlayerMove?: (x: number, z: number) => void;
   peers: SpatialPeer[];
   agents: AIAgentWorker[];
+  agentTasks: AgentTask[];
   onSelectAgent: (id: string) => void;
   avatarAccent: string;
   avatarSuit?: string;
@@ -337,6 +339,7 @@ export default function GenesisCityCanvas({
   onPlayerMove,
   peers,
   agents,
+  agentTasks,
   onSelectAgent,
   avatarAccent,
   avatarSuit,
@@ -354,6 +357,7 @@ export default function GenesisCityCanvas({
     hqLevel,
     peers,
     agents,
+  agentTasks,
     onSelectAgent,
     avatarAccent,
   avatarSuit,
@@ -372,6 +376,7 @@ export default function GenesisCityCanvas({
     hqLevel,
     peers,
     agents,
+  agentTasks,
     onSelectAgent,
     avatarAccent,
   avatarSuit,
@@ -642,6 +647,8 @@ export default function GenesisCityCanvas({
 
     // Remote Multiplayer Peer Avatars Pool
     const peerMeshes = new Map<string, ReturnType<typeof buildCompositeAvatar>>();
+    const workstations=createAgentWorkstations(scene,obstacles);
+    let previousAgents: AIAgentWorker[]|undefined, previousTasks: AgentTask[]|undefined;
     const citizens=createLivingCitizens(scene,accent=>buildCompositeAvatar(accent,shadowTex),obstacles);
 
     // Input & Physics State
@@ -725,7 +732,7 @@ export default function GenesisCityCanvas({
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
 
-      const hits = raycaster.intersectObjects([...clickables,...citizens.clickables()], true);
+      const hits = raycaster.intersectObjects([...clickables,...citizens.clickables(),...workstations.clickables()], true);
       if (hits.length > 0) {
         let obj: THREE.Object3D | null = hits[0].object;
         while (obj && !obj.userData.districtId && !obj.userData.agentId) {
@@ -831,6 +838,7 @@ export default function GenesisCityCanvas({
       cinematic.update(elapsed, lightingMode, quality, isSoftwareGl);
       if (mode!==previousMode) {clearInputs();clickMoveTarget=null;previousMode=mode;}
       street.update(elapsed,quality,clickMoveTarget);
+      if(previousAgents!==propsRef.current.agents||previousTasks!==propsRef.current.agentTasks){workstations.sync(propsRef.current.agents,propsRef.current.agentTasks);previousAgents=propsRef.current.agents;previousTasks=propsRef.current.agentTasks;}
       citizens.sync(propsRef.current.agents,elapsed,mode==='paused'?0:dt,lightingMode,quality,player.group.position);
 
       const look=propsRef.current;
@@ -1076,6 +1084,7 @@ export default function GenesisCityCanvas({
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
+      workstations.dispose();
       citizens.dispose();
       bloom?.dispose();
       outputPass?.dispose();
