@@ -310,11 +310,18 @@ export function HeadquartersWorkspace({
   agents,
   tasks,
   onSaveTask,
+  onSaveAgent,
 }: {
   agents: AIAgentWorker[];
   tasks: AgentTask[];
   onSaveTask: (task: AgentTask) => void;
+  onSaveAgent: (agent: AIAgentWorker) => void;
 }) {
+  const [botName,setBotName]=useState('');
+  const [botRole,setBotRole]=useState('Flare infrastructure analyst');
+  const [botSpecialty,setBotSpecialty]=useState('Review Flare protocol integration and draft developer documentation.');
+  const [botColor,setBotColor]=useState('#38bdf8');
+  const [editingBot,setEditingBot]=useState<string|null>(null);
   const [selectedAgentId, setSelectedAgentId] = useState(agents[0]?.id ?? '');
   const [taskTitle, setTaskTitle] = useState('Draft Flare FTSOv2 Integration Brief');
   const [taskPrompt, setTaskPrompt] = useState('Prepare an engineering brief outlining how our business can consume FTSOv2 price feeds on Coston2 safely.');
@@ -335,7 +342,7 @@ export function HeadquartersWorkspace({
           agentName: selectedAgent.name,
           roleTitle: selectedAgent.roleTitle,
           taskTitle,
-          taskPrompt,
+          taskPrompt: 'Specialty: '+selectedAgent.specialty+'\n'+taskPrompt,
           permissions: selectedAgent.permissions,
         }),
       });
@@ -368,6 +375,23 @@ export function HeadquartersWorkspace({
         </p>
       </div>
 
+      <section className="rounded-xl border border-sky-800 bg-[#0a1422] p-4 space-y-3">
+        <h3 className="font-bold text-base">Agent Bot Foundry</h3>
+        <p className="text-slate-400">Create or edit AI workers with their own name, role, specialty and avatar accent. Bots draft work on demand; they have no autonomous transaction or deployment tools.</p>
+        <div className="grid sm:grid-cols-2 gap-2">
+          <input aria-label="Bot name" placeholder="Bot name" maxLength={60} value={botName} onChange={e=>setBotName(e.target.value)} className="bg-slate-950 border border-slate-700 rounded p-2"/>
+          <input aria-label="Bot role" maxLength={80} value={botRole} onChange={e=>setBotRole(e.target.value)} className="bg-slate-950 border border-slate-700 rounded p-2"/>
+        </div>
+        <textarea aria-label="Bot specialty" maxLength={500} value={botSpecialty} onChange={e=>setBotSpecialty(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded p-2"/>
+        <label className="flex items-center gap-2">Avatar accent <input type="color" value={botColor} onChange={e=>setBotColor(e.target.value)}/></label>
+        <button disabled={!botName.trim()||!botRole.trim()||!botSpecialty.trim()} onClick={()=>{
+          const existing=agents.find(a=>a.id===editingBot);
+          const bot:AIAgentWorker={id:existing?.id||crypto.randomUUID(),name:botName.trim(),roleTitle:botRole.trim(),specialty:botSpecialty.trim(),avatarAccent:botColor,permissions:['Drafting','Analysis'],requiresHumanApprovalFor:['External actions','Payments','Signing','Production deployments'],monthlyBudgetCapCad:existing?.monthlyBudgetCapCad||0,spentCad:existing?.spentCad||0,status:'Idle'};
+          onSaveAgent(bot);setSelectedAgentId(bot.id);setEditingBot(null);setBotName('');
+        }} className="bg-blue-600 rounded px-4 py-2 disabled:opacity-50">{editingBot?'Save bot changes':'Create agent bot'}</button>
+        {editingBot&&<button onClick={()=>{setEditingBot(null);setBotName('');}} className="ml-2 text-slate-300">Cancel edit</button>}
+        {selectedAgent&&<button onClick={()=>{setEditingBot(selectedAgent.id);setBotName(selectedAgent.name);setBotRole(selectedAgent.roleTitle);setBotSpecialty(selectedAgent.specialty);setBotColor(selectedAgent.avatarAccent||'#38bdf8');}} className="ml-3 text-sky-300">Edit selected bot</button>}
+      </section>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {agents.map((a) => (
           <button
@@ -381,7 +405,7 @@ export function HeadquartersWorkspace({
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="font-display text-sm font-bold text-white">{a.name}</span>
+              <span className="font-display text-sm font-bold text-white"><span className="inline-block w-3 h-3 rounded-full mr-2" style={{background:a.avatarAccent||'#38bdf8'}}/>{a.name}</span>
               <span className="text-sky-300">{a.roleTitle}</span>
             </div>
             <p className="text-slate-400 mt-1">{a.specialty}</p>
