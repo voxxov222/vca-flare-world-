@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { createCityAudio } from './cityAudio';
+import { TransitGlobe } from './TransitGlobe';
 import { createSkytrain, station, stops } from './skytrain';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -400,6 +402,18 @@ export default function GenesisCityCanvas({
   const [search, setSearch] = useState('');
   const [zoom, setZoom] = useState(1);
   const [bearing, setBearing] = useState(0);
+  const position=useRef({x:0,z:14});
+  const skip=useRef(false);
+  const [seat,setSeat]=useState(false), [muted,setMuted]=useState(false), [weather,setWeather]=useState(0);
+  const options=useRef({seat,muted,weather});options.current={seat,muted,weather};
+  const sound=useRef<ReturnType<typeof createCityAudio>|null>(null);
+  useEffect(()=>{
+    const enable=()=>{if(options.current.muted)return;try{sound.current??=createCityAudio();sound.current.resume()}catch{}};
+    window.addEventListener('pointerdown',enable);
+    const visibility=()=>{if(document.hidden)sound.current?.update(0,false)};
+    document.addEventListener('visibilitychange',visibility);
+    return()=>{window.removeEventListener('pointerdown',enable);document.removeEventListener('visibilitychange',visibility);sound.current?.dispose();sound.current=null};
+  },[]);
   const ride = useRef<number | null>(null);
   const view = useRef({open:false, destination:-1, zoom:1, bearing:0});
   view.current = {open:mapOpen, destination, zoom, bearing};
@@ -526,6 +540,8 @@ export default function GenesisCityCanvas({
     keyLight.shadow.camera.right = 65;
     keyLight.shadow.camera.top = 65;
     keyLight.shadow.camera.bottom = -65;
+    keyLight.shadow.normalBias=.035;
+    keyLight.shadow.bias=-.00012;
     keyLight.shadow.camera.near = 5;
     keyLight.shadow.camera.far = 180;
     keyLight.shadow.bias = -0.0005;
@@ -730,8 +746,11 @@ export default function GenesisCityCanvas({
       touchInputRef.current.jump=false;
     };
 
+    let lookFinger=-1;
+    renderer.domElement.style.touchAction='none';
     const onPointerDown = (e: PointerEvent) => {
-      if (propsRef.current.gameState !== 'playing' || e.button!==0) return;
+      if (propsRef.current.gameState !== 'playing' || view.current.open || ride.current!==null || isDragging || e.button!==0) return;
+      lookFinger=e.pointerId;renderer.domElement.setPointerCapture(e.pointerId);
       isDragging = true;
       dragMoved = false;
       lastMouseX = e.clientX;
@@ -739,7 +758,7 @@ export default function GenesisCityCanvas({
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (!isDragging || propsRef.current.gameState !== 'playing') return;
+      if (e.pointerId!==lookFinger || !isDragging || propsRef.current.gameState !== 'playing') return;
       const dx = e.clientX - lastMouseX;
       const dy = e.clientY - lastMouseY;
       if (Math.abs(dx) > 3 || Math.abs(dy) > 3) dragMoved = true;
@@ -750,7 +769,7 @@ export default function GenesisCityCanvas({
     };
 
     const onPointerUp = (e: PointerEvent) => {
-      if (!isDragging) return;
+      if (e.pointerId!==lookFinger || !isDragging) return;
       isDragging = false;
       if (dragMoved || propsRef.current.gameState !== 'playing') return;
 
@@ -864,7 +883,8 @@ export default function GenesisCityCanvas({
         if(keyLight.shadow.mapSize.x!==shadowSize){keyLight.shadow.mapSize.set(shadowSize,shadowSize);keyLight.shadow.map?.dispose();keyLight.shadow.map=null;keyLight.shadow.needsUpdate=true;}
         appliedQuality = quality;
       }
-      cinematic.update(elapsed, lightingMode, quality, isSoftwareGl);
+      cinematic.update(elapsed, lightingMode, quality, isSoftwareGl,options.current.weather);
+      sound.current?.update(ride.current!==null?railway.speed:0,!options.current.muted&&mode==='playing'&&!document.hidden);
       realistic.update(elapsed, lightingMode, quality, isSoftwareGl);
       if (mode!==previousMode) {clearInputs();clickMoveTarget=null;previousMode=mode;}
       street.update(elapsed,quality,clickMoveTarget);
@@ -974,21 +994,26 @@ export default function GenesisCityCanvas({
         propsRef.current.onTeleportComplete();
       }
 
+      position.current.x=player.group.position.x;position.current.z=player.group.position.z;
+      if(options.current.weather===1){keyLight.intensity*=.58;hemiLight.intensity*=1.2;}
       if (mode === 'playing' && ride.current !== null) {
         const stop = ride.current;
         railway.board(stop);
         player.group.visible = false;
         clickMoveTarget = null;
         velocityX = velocityZ = 0;
-        if (railway.step(dt, camera)) {
+        if (railway.step(dt, camera, skip.current, options.current.seat)) {
           player.group.position.copy(railway.exit(stop));
+          position.current={x:player.group.position.x,z:player.group.position.z};
+          skip.current=false;
+          if(!options.current.muted)sound.current?.announce(stops[stop].name);
           playerVy = 0;
           isGrounded = true;
           previousPerspective = undefined;
           ride.current = null;
           setRiding(false);
           setArrival(stop);
-          setDestination(stop);
+          setDestination(stop===0?1:stop);
           setMapOpen(true);
         }
       } else if (mode === 'playing' && view.current.open) {
@@ -1174,12 +1199,14 @@ export default function GenesisCityCanvas({
     <>
       <div ref={mountRef} data-testid="genesis-city-canvas" className="fixed inset-0 w-full h-full bg-[#070b14]" />
       {gameState === 'playing' && <div className="fixed left-3 top-[22%] z-40 max-w-[min(22rem,92vw)] text-white">
-        {!mapOpen && <button disabled={riding} className="rounded-lg bg-slate-950/95 px-3 py-2 text-sm border border-cyan-400/60" onClick={() => setMapOpen(true)}>
+        {riding && <div className="rounded-xl border border-cyan-300/50 bg-slate-950/95 p-3 space-y-2"><p className="text-sm">Next station · {stops[ride.current ?? 0].name}</p><div className="flex gap-4 text-xs"><button onClick={()=>setSeat(v=>!v)}>{seat?'Exterior view':'Front window'}</button><button onClick={()=>{skip.current=true}}>Skip ride</button></div></div>}
+        {!riding && !mapOpen && <button disabled={riding} className="rounded-lg bg-slate-950/95 px-3 py-2 text-sm border border-cyan-400/60" onClick={() => setMapOpen(true)}>
           {riding ? 'SkyTrain · In transit' : 'World map · SkyTrain'}
         </button>}
-        {mapOpen && !riding && <section aria-label="3D world map" className="space-y-3 max-h-[68dvh] overflow-y-auto rounded-xl border border-cyan-400/60 bg-slate-950/95 p-4">
+        {mapOpen && !riding && <section aria-label="3D world map" role="dialog" aria-modal="true" className="fixed z-50 left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[min(94vw,31rem)] space-y-2 max-h-[92dvh] overflow-y-auto rounded-2xl border border-cyan-400/60 bg-slate-950 p-4 shadow-2xl">
           <div className="flex items-center justify-between gap-6"><strong>VCA City</strong><button onClick={() => setMapOpen(false)} aria-label="Close world map">✕</button></div>
           <p className="text-xs text-cyan-200">Digital business incorporation capital of the Flare world</p>
+          <TransitGlobe player={position.current} destination={destination} select={setDestination}/>
           <div className="flex flex-wrap gap-2 text-xs">
             <button onClick={() => {setDestination(-1);setZoom(1)}}>City overview</button>
             <button onClick={() => {setDestination(-2);setZoom(1)}}>City Hall · Incorporation</button>
@@ -1187,6 +1214,7 @@ export default function GenesisCityCanvas({
             <button onClick={() => setZoom(z=>Math.min(3,z+0.5))}>Zoom in</button>
             <button onClick={() => setZoom(z=>Math.max(0.8,z-0.5))}>Zoom out</button>
           </div>
+          <div className="flex items-center gap-3 text-xs"><label>Sky <select className="bg-slate-800 p-1" value={weather} onChange={e=>setWeather(Number(e.target.value))}><option value={0}>Clear horizon</option><option value={1}>Maritime overcast</option><option value={2}>Aurora curtains</option></select></label><button aria-pressed={muted} onClick={()=>{if(!muted&&'speechSynthesis' in window)window.speechSynthesis.cancel();setMuted(!muted)}}>{muted?'Unmute sound':'Mute sound'}</button></div>
           <label className="block text-xs">Find a station
             <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Project or district" className="mt-1 block w-full rounded bg-slate-800 p-2" />
           </label>
@@ -1197,7 +1225,7 @@ export default function GenesisCityCanvas({
               </button>)}
           </div>
           {arrival < 0 && <p className="text-xs">First departure from Genesis Plaza stops at Flare Network Centre.</p>}
-          {arrival >= 0 && <div className="text-xs">At {stops[arrival].name} · <a className="underline text-cyan-200" target="_blank" rel="noopener noreferrer" href={stops[arrival].url}>Visit project ↗</a></div>}
+          {arrival >= 0 && <div className="text-xs">Now arriving at {stops[arrival].name} station · <a className="underline text-cyan-200" target="_blank" rel="noopener noreferrer" href={stops[arrival].url}>Visit project ↗</a></div>}
           <button disabled={arrival>=0 && (destination<0 || arrival===destination)} className="rounded bg-cyan-800 px-3 py-2 text-sm disabled:opacity-40" onClick={()=>{
             ride.current = arrival<0 ? 0 : destination;
             setRiding(true); setMapOpen(false);

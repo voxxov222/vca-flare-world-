@@ -213,9 +213,9 @@ export function createCinematicEnvironment(scene: THREE.Scene) {
   // Procedural atmospheric sky: gradient, sun/moon, subtle stars and horizon haze.
   const skyMat=new THREE.ShaderMaterial({
     side:THREE.BackSide,depthWrite:false,fog:false,
-    uniforms:{top:{value:new THREE.Color(0x050919)},horizon:{value:new THREE.Color(0x243a60)},orb:{value:new THREE.Color(0x9fc8ff)},night:{value:1},time:{value:0},clouds:{value:1},sunDirection:{value:new THREE.Vector3(-.50,.38,-.72).normalize()}},
+    uniforms:{top:{value:new THREE.Color(0x050919)},horizon:{value:new THREE.Color(0x243a60)},orb:{value:new THREE.Color(0x9fc8ff)},night:{value:1},time:{value:0},weather:{value:0},clouds:{value:1},sunDirection:{value:new THREE.Vector3(-.50,.38,-.72).normalize()}},
     vertexShader:`varying vec3 vDir; void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-    fragmentShader:`varying vec3 vDir;uniform vec3 top;uniform vec3 horizon;uniform vec3 orb;uniform float night;uniform float time;uniform float clouds;uniform vec3 sunDirection;
+    fragmentShader:`varying vec3 vDir;uniform vec3 top;uniform vec3 horizon;uniform vec3 orb;uniform float night;uniform float time;uniform float weather;uniform float clouds;uniform vec3 sunDirection;
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
       float fbm(vec2 p){float v=0.0,a=.5;for(int i=0;i<4;i++){v+=a*noise(p);p=p*2.04+vec2(7.2,3.5);a*=.5;}return v;}
@@ -224,6 +224,17 @@ export function createCinematicEnvironment(scene: THREE.Scene) {
       vec2 p=vec2(atan(d.z,d.x),asin(d.y))*190.0;float st=hash(floor(p));float star=smoothstep(0.995,1.0,st)*(1.0-smoothstep(0.05,0.17,length(fract(p)-0.5)));
       c+=star*night*smoothstep(0.06,0.38,h)*(0.75+0.25*sin(time*0.6+st*400.0));
       if(clouds>.5&&d.y>.045){vec2 cp=d.xz/max(.12,d.y)*2.5+vec2(time*.004,-time*.002);float n=fbm(cp);float mask=smoothstep(.47,.73,n)*smoothstep(.045,.18,d.y);vec3 cloudColor=mix(vec3(.67,.73,.8),vec3(.05,.075,.13),night);cloudColor+=orb*pow(max(s,0.0),8.0)*.2;c=mix(c,cloudColor,mask*.76);}
+      if(weather>0.5 && d.y>0.02){
+        vec2 skyUV=d.xz/max(.14,d.y);
+        if(weather<1.5){
+          float mist=fbm(skyUV*1.3+vec2(time*.009,time*.003));
+          c=mix(c, mix(vec3(.12,.17,.22),vec3(.44,.49,.52),mist)*(1.-.7*night),.78*smoothstep(.02,.18,d.y));
+        }else{
+          float wave=.29+.10*sin(d.x*6.+time*.12)+.06*sin(d.z*11.-time*.09);
+          float band=exp(-abs(d.y-wave)*13.)*(.42+.58*noise(vec2(d.x*42.+d.z*13.,time*.08)));
+          c+=mix(vec3(.05,.8,.56),vec3(.49,.19,.76),smoothstep(wave,wave+.17,d.y))*band;
+        }
+      }
       gl_FragColor=vec4(c,1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -232,7 +243,8 @@ export function createCinematicEnvironment(scene: THREE.Scene) {
   const sky=new THREE.Mesh(new THREE.SphereGeometry(300,32,20),skyMat);
   sky.frustumCulled=false;sky.renderOrder=-100;root.add(sky);
   let lastMode:Lighting|undefined, lastQuality:Quality|undefined;
-  function update(elapsed:number,mode:Lighting,quality:Quality,software:boolean){
+  function update(elapsed:number,mode:Lighting,quality:Quality,software:boolean,weather=0){
+    skyMat.uniforms.weather.value=weather;
     skyMat.uniforms.time.value=elapsed;
     if(mode!==lastMode){
       const palette=mode==='day'?[0x477eb9,0xc5dceb,0xffe4bb,0]:mode==='dusk'?[0x33466f,0xc27c66,0xffb17b,.35]:[0x050919,0x243a60,0x9fc8ff,1];
