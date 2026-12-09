@@ -75,9 +75,13 @@ interface GenesisHudProps {
   onSignIn: () => void;
   onSignOut: () => void;
   onSelectDistrict: (id: DistrictId, shouldTeleport?: boolean) => void;
+  onEnterNearby:(id:DistrictId)=>void;
   onDismissOnboarding: (targetDistrict?: DistrictId) => void;
   onToggleCommandTerminal: (open: boolean) => void;
   onTouchInput: (moveX: number, moveZ: number, jump?: boolean) => void;
+  onTouchLook:(dx:number,dy:number)=>void;
+  onTouchJump:()=>void;
+  onTouchInteract:()=>void;
   onRestartOnboarding: () => void;
 }
 
@@ -107,9 +111,11 @@ export default function GenesisHud({
   onSignIn,
   onSignOut,
   onSelectDistrict,
+  onEnterNearby,
   onDismissOnboarding,
   onToggleCommandTerminal,
   onTouchInput,
+  onTouchLook,onTouchJump,onTouchInteract,
   onRestartOnboarding,
 }: GenesisHudProps) {
   const [cmdInput, setCmdInput] = useState('');
@@ -342,7 +348,7 @@ export default function GenesisHud({
         {nearDistrict && (
           <button
             type="button"
-            onClick={() => onSelectDistrict(nearDistrict.id, false)}
+            onClick={() => onEnterNearby(nearDistrict.id)}
             className="pointer-events-auto flex items-center gap-3 px-4 py-2.5 rounded-xl bg-[#0b101c]/95 border border-sky-400/70 shadow-xl hover:bg-blue-950/90 transition-colors"
           >
             <Building2 className="w-4 h-4 text-sky-400 shrink-0" />
