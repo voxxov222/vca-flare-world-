@@ -6,8 +6,11 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createCinematicEnvironment, detailDistrict } from './cinematicEnvironment';
+import { moveWithCollision, cameraFraction, dampAngle, blocked } from './movement';
+import { createStreetLife } from './streetLife';
 import { CITY_DISTRICTS, type CityDistrictMeta } from './districts';
-import type { DistrictId } from '../domain/types';
+import type { DistrictId, AIAgentWorker } from '../domain/types';
+import { createLivingCitizens } from './livingCitizens';
 
 export interface SpatialPeer {
   id: string;
@@ -30,6 +33,8 @@ export interface GenesisCityCanvasProps {
   onNearDistrictChange: (district: CityDistrictMeta | null) => void;
   onPlayerMove?: (x: number, z: number) => void;
   peers: SpatialPeer[];
+  agents: AIAgentWorker[];
+  onSelectAgent: (id: string) => void;
   avatarAccent: string;
   avatarSuit?: string;
   avatarArmor?: string;
@@ -148,15 +153,17 @@ function buildCompositeAvatar(accentHex: number, shadowTex: THREE.CanvasTexture)
   group.add(head, visor);
 
   // Articulated arms, boots and customizable helmet geometry.
+  const arms: THREE.Group[] = [];
   for (const side of [-1,1]) {
     const arm = new THREE.Mesh(new THREE.CapsuleGeometry(.10,.48,4,8),obsidianMat);
-    arm.position.set(side*.35,1.02,0); arm.rotation.z=side*.12;group.add(arm);
+    const pivot = new THREE.Group(); pivot.position.set(side*.35,1.32,0);
+    arm.position.set(0,-.30,0); arm.rotation.z=side*.12;pivot.add(arm);
     const cuff = new THREE.Mesh(new THREE.BoxGeometry(.21,.17,.23),armorMat);
-    cuff.position.set(side*.39,.76,0);group.add(cuff);
+    cuff.position.set(side*.04,-.56,0);pivot.add(cuff);group.add(pivot);arms.push(pivot);
     const boot=new THREE.Mesh(new THREE.BoxGeometry(.23,.16,.35),obsidianMat);
     boot.position.set(side*.18,.10,-.06);group.add(boot);
   }
-  return { group, leftLeg, rightLeg, torso, coreLight, obsidianMat, armorMat, accentMat, head, visor };
+  return { group, leftLeg, rightLeg, torso, coreLight, obsidianMat, armorMat, accentMat, head, visor, arms };
 }
 
 function buildCompositeDistrictBuilding(
@@ -329,6 +336,8 @@ export default function GenesisCityCanvas({
   onNearDistrictChange,
   onPlayerMove,
   peers,
+  agents,
+  onSelectAgent,
   avatarAccent,
   avatarSuit,
   avatarArmor,
@@ -344,6 +353,8 @@ export default function GenesisCityCanvas({
     dayNightMode,
     hqLevel,
     peers,
+    agents,
+    onSelectAgent,
     avatarAccent,
   avatarSuit,
   avatarArmor,
@@ -360,6 +371,8 @@ export default function GenesisCityCanvas({
     dayNightMode,
     hqLevel,
     peers,
+    agents,
+    onSelectAgent,
     avatarAccent,
   avatarSuit,
   avatarArmor,
@@ -567,6 +580,8 @@ export default function GenesisCityCanvas({
     }
 
     const cinematic = createCinematicEnvironment(scene);
+    const street = createStreetLife(scene);
+    const obstacles = [...CITY_DISTRICTS.map(d=>({x:d.position[0],z:d.position[2],radius:d.footprintRadius,height:d.id==='flare'?28:26})),...street.obstacles];
 
     // Instanced Two-Part Boulevard Trees & Metallic Planters (28 instances)
     const treeCount = 28;
@@ -627,12 +642,16 @@ export default function GenesisCityCanvas({
 
     // Remote Multiplayer Peer Avatars Pool
     const peerMeshes = new Map<string, ReturnType<typeof buildCompositeAvatar>>();
+    const citizens=createLivingCitizens(scene,accent=>buildCompositeAvatar(accent,shadowTex),obstacles);
 
     // Input & Physics State
     const keys = new Set<string>();
     let yaw = 0; // facing -Z initially
     let pitch = 0.28;
-    let camDistance = 12.5;
+    let camDistance = 7.5;
+    let velocityX=0, velocityZ=0, stride=0, jumpQueued=false;
+    let previousMode: string|undefined, previousPerspective: string|undefined;
+    let gamepadJump=false;
     let isDragging = false;
     let dragMoved = false;
     let lastMouseX = 0;
@@ -651,12 +670,16 @@ export default function GenesisCityCanvas({
 
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+      if (propsRef.current.gameState !== 'playing' || (target && (target.isContentEditable || ['INPUT','TEXTAREA','SELECT','BUTTON'].includes(target.tagName)))) {
         return;
       }
+      if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
+      if (e.code==='Space'&&!e.repeat) jumpQueued=true;
       keys.add(e.code);
-      if (e.code === 'KeyE' && propsRef.current.gameState === 'playing' && lastNearestId) {
-        propsRef.current.onSelectDistrict(lastNearestId);
+      if (e.code === 'KeyE' && !e.repeat && propsRef.current.gameState === 'playing') {
+        const agent=citizens.nearest(player.group.position);
+        if(agent)propsRef.current.onSelectAgent(agent);
+        else if(lastNearestId)propsRef.current.onSelectDistrict(lastNearestId);
       }
     };
 
@@ -667,10 +690,14 @@ export default function GenesisCityCanvas({
     const clearInputs = () => {
       keys.clear();
       isDragging = false;
+      jumpQueued=false;
+      velocityX=velocityZ=0;
+      touchInputRef.current.moveX=touchInputRef.current.moveZ=0;
+      touchInputRef.current.jump=false;
     };
 
     const onPointerDown = (e: PointerEvent) => {
-      if (propsRef.current.gameState !== 'playing') return;
+      if (propsRef.current.gameState !== 'playing' || e.button!==0) return;
       isDragging = true;
       dragMoved = false;
       lastMouseX = e.clientX;
@@ -698,11 +725,15 @@ export default function GenesisCityCanvas({
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
 
-      const hits = raycaster.intersectObjects(clickables, true);
+      const hits = raycaster.intersectObjects([...clickables,...citizens.clickables()], true);
       if (hits.length > 0) {
         let obj: THREE.Object3D | null = hits[0].object;
-        while (obj && !obj.userData.districtId) {
+        while (obj && !obj.userData.districtId && !obj.userData.agentId) {
           obj = obj.parent;
+        }
+        if(obj?.userData.agentId){
+          propsRef.current.onSelectAgent(obj.userData.agentId as string);
+          return;
         }
         if (obj?.userData.districtId) {
           propsRef.current.onSelectDistrict(obj.userData.districtId as DistrictId);
@@ -713,8 +744,8 @@ export default function GenesisCityCanvas({
       // Ground click-to-move
       const groundHits = raycaster.intersectObject(ground, false);
       if (groundHits.length > 0) {
-        clickMoveTarget = groundHits[0].point.clone();
-        clickMoveTarget.y = 0;
+        const point=groundHits[0].point;
+        if (!blocked(point.x,point.z,obstacles)) {clickMoveTarget=point.clone();clickMoveTarget.y=0;}
       }
     };
 
@@ -741,6 +772,7 @@ export default function GenesisCityCanvas({
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', clearInputs);
     renderer.domElement.addEventListener('wheel', onWheel, { passive: true });
 
     if (!isSoftwareGl) {
@@ -797,6 +829,9 @@ export default function GenesisCityCanvas({
         appliedQuality = quality;
       }
       cinematic.update(elapsed, lightingMode, quality, isSoftwareGl);
+      if (mode!==previousMode) {clearInputs();clickMoveTarget=null;previousMode=mode;}
+      street.update(elapsed,quality,clickMoveTarget);
+      citizens.sync(propsRef.current.agents,elapsed,mode==='paused'?0:dt,lightingMode,quality,player.group.position);
 
       const look=propsRef.current;
       const nextCharacterKey=[look.avatarAccent,look.avatarSuit,look.avatarArmor,look.avatarHelmet].join('|');
@@ -885,9 +920,12 @@ export default function GenesisCityCanvas({
           player.group.position.set(...dest.spawnPoint);
           clickMoveTarget = null;
           playerVy = 0;
+          velocityX=velocityZ=0;isGrounded=true;
           const dx = dest.position[0] - dest.spawnPoint[0];
           const dz = dest.position[2] - dest.spawnPoint[2];
           yaw = Math.atan2(-dx, -dz);
+          player.group.rotation.y=yaw;
+          previousPerspective=undefined;
         }
         pendingTeleportRef.current = null;
         propsRef.current.onTeleportComplete();
@@ -900,99 +938,51 @@ export default function GenesisCityCanvas({
         camera.position.lerp(_vec3A, 1 - Math.exp(-3 * dt));
         camera.lookAt(-4, 7, -15);
       } else if (mode === 'playing') {
-        // Movement input
-        let moveForward = 0;
-        let moveRight = 0;
-        if (keys.has('KeyW') || keys.has('ArrowUp')) moveForward += 1;
-        if (keys.has('KeyS') || keys.has('ArrowDown')) moveForward -= 1;
-        if (keys.has('KeyD') || keys.has('ArrowRight')) moveRight += 1;
-        if (keys.has('KeyA') || keys.has('ArrowLeft')) moveRight -= 1;
-
-        moveForward += touchInputRef.current.moveZ;
-        moveRight += touchInputRef.current.moveX;
-
-        const isSprinting = keys.has('ShiftLeft') || keys.has('ShiftRight');
-        const speed = isSprinting ? 18 : 11;
-
-        if (Math.abs(moveForward) > 0.05 || Math.abs(moveRight) > 0.05) {
-          clickMoveTarget = null;
-          const sinY = Math.sin(yaw);
-          const cosY = Math.cos(yaw);
-          const worldDx = -sinY * moveForward + cosY * moveRight;
-          const worldDz = -cosY * moveForward - sinY * moveRight;
-          const len = Math.hypot(worldDx, worldDz) || 1;
-          const vx = (worldDx / len) * speed * dt;
-          const vz = (worldDz / len) * speed * dt;
-
-          const nextX = player.group.position.x + vx;
-          const nextZ = player.group.position.z + vz;
-
-          // Building footprint collision check
-          let blocked = Math.hypot(nextX, nextZ) > 95;
-          for (const d of CITY_DISTRICTS) {
-            const dist = Math.hypot(nextX - d.position[0], nextZ - d.position[2]);
-            if (dist < d.footprintRadius) {
-              blocked = true;
-              break;
-            }
-          }
-          if (!blocked) {
-            player.group.position.x = nextX;
-            player.group.position.z = nextZ;
-            walkDist += Math.hypot(vx, vz);
-          }
-
-          const targetRot = Math.atan2(-worldDx, -worldDz);
-          let diff = targetRot - player.group.rotation.y;
-          while (diff > Math.PI) diff -= Math.PI * 2;
-          while (diff < -Math.PI) diff += Math.PI * 2;
-          player.group.rotation.y += diff * (1 - Math.exp(-12 * dt));
-        } else if (clickMoveTarget) {
-          const dx = clickMoveTarget.x - player.group.position.x;
-          const dz = clickMoveTarget.z - player.group.position.z;
-          const dist = Math.hypot(dx, dz);
-          if (dist < 0.6) {
-            clickMoveTarget = null;
-          } else {
-            const step = Math.min(dist, speed * dt);
-            const nextX = player.group.position.x + (dx / dist) * step;
-            const nextZ = player.group.position.z + (dz / dist) * step;
-            let blocked = Math.hypot(nextX, nextZ) > 95;
-            for (const d of CITY_DISTRICTS) {
-              if (Math.hypot(nextX - d.position[0], nextZ - d.position[2]) < d.footprintRadius) {
-                blocked = true;
-                break;
-              }
-            }
-            if (!blocked) {
-              player.group.position.x = nextX;
-              player.group.position.z = nextZ;
-              walkDist += step;
-              player.group.rotation.y = Math.atan2(-dx, -dz);
-            } else {
-              clickMoveTarget = null;
-            }
-          }
+        // Camera-relative analog movement with acceleration and swept collision sliding.
+        let forward=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'))+touchInputRef.current.moveZ;
+        let right=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))+touchInputRef.current.moveX;
+        const pad=navigator.getGamepads?.()?.find(p=>p?.connected);
+        const axis=(v:number)=>Math.abs(v)>.18?v:0;
+        if(pad){
+          right+=axis(pad.axes[0]||0);forward-=axis(pad.axes[1]||0);
+          yaw-=axis(pad.axes[2]||0)*dt*2.1;
+          pitch=THREE.MathUtils.clamp(pitch+axis(pad.axes[3]||0)*dt*1.4,-.15,.85);
+          const held=!!pad.buttons[0]?.pressed;if(held&&!gamepadJump)jumpQueued=true;gamepadJump=held;
+        }else gamepadJump=false;
+        const sprint=keys.has('ShiftLeft')||keys.has('ShiftRight')||!!pad?.buttons[10]?.pressed;
+        const speed=sprint?12:6.5;
+        const magnitude=Math.min(1,Math.hypot(forward,right));
+        let desiredX=0,desiredZ=0;
+        if(magnitude>.05){
+          clickMoveTarget=null;
+          const len=Math.hypot(forward,right);
+          desiredX=(-Math.sin(yaw)*forward+Math.cos(yaw)*right)/len*speed*magnitude;
+          desiredZ=(-Math.cos(yaw)*forward-Math.sin(yaw)*right)/len*speed*magnitude;
+        }else if(clickMoveTarget){
+          const dx=clickMoveTarget.x-player.group.position.x,dz=clickMoveTarget.z-player.group.position.z,dist=Math.hypot(dx,dz);
+          if(dist<.5)clickMoveTarget=null;
+          else{const v=Math.min(speed,dist*5);desiredX=dx/dist*v;desiredZ=dz/dist*v;}
         }
-
-        // Jump & Gravity
-        if ((keys.has('Space') || touchInputRef.current.jump) && isGrounded) {
-          playerVy = 8.4;
-          isGrounded = false;
-          touchInputRef.current.jump = false;
-        }
-        playerVy -= 22 * dt;
-        player.group.position.y += playerVy * dt;
-        if (player.group.position.y <= 0) {
-          player.group.position.y = 0;
-          playerVy = 0;
-          isGrounded = true;
-        }
-
-        // Gait swing synced to distance traveled
-        const swing = Math.sin(walkDist * 2.6) * 0.45;
-        player.leftLeg.rotation.x = swing;
-        player.rightLeg.rotation.x = -swing;
+        const acceleration=magnitude>.05||clickMoveTarget?12:18;
+        velocityX=THREE.MathUtils.damp(velocityX,desiredX,acceleration,dt);
+        velocityZ=THREE.MathUtils.damp(velocityZ,desiredZ,acceleration,dt);
+        const beforeX=player.group.position.x,beforeZ=player.group.position.z;
+        const next=moveWithCollision({x:beforeX,z:beforeZ},{x:velocityX*dt,z:velocityZ*dt},obstacles);
+        player.group.position.x=next.x;player.group.position.z=next.z;
+        const moved=Math.hypot(next.x-beforeX,next.z-beforeZ);
+        walkDist+=moved;
+        if(clickMoveTarget&&moved<.005&&Math.hypot(velocityX,velocityZ)>1)clickMoveTarget=null;
+        if(moved>.003)player.group.rotation.y=dampAngle(player.group.rotation.y,Math.atan2(beforeX-next.x,beforeZ-next.z),14,dt);
+        if((jumpQueued||touchInputRef.current.jump)&&isGrounded){playerVy=6.8;isGrounded=false;}
+        jumpQueued=false;touchInputRef.current.jump=false;
+        // Substep vertical motion to remain stable on slower GPUs.
+        const substeps=Math.max(1,Math.ceil(dt/.016));
+        for(let i=0;i<substeps;i++){const step=dt/substeps;playerVy-=20*step;player.group.position.y+=playerVy*step;if(player.group.position.y<=0){player.group.position.y=0;playerVy=0;isGrounded=true;}}
+        stride=THREE.MathUtils.damp(stride,isGrounded?Math.min(1,moved/Math.max(dt,.001)/6):0,12,dt);
+        const swing=Math.sin(walkDist*2.9)*.55*stride;
+        player.leftLeg.rotation.x=swing;player.rightLeg.rotation.x=-swing;
+        player.arms[0].rotation.x=-swing*.8;player.arms[1].rotation.x=swing*.8;
+        player.torso.rotation.z=Math.sin(walkDist*2.9)*.035*stride;
 
         // Proximity district check
         let nearest: CityDistrictMeta | null = null;
@@ -1033,17 +1023,21 @@ export default function GenesisCityCanvas({
           );
           camera.position.copy(_vec3A);
           camera.lookAt(_vec3B);
+          previousPerspective=perspective;
         } else {
           player.group.visible = true;
           const desiredCamX = player.group.position.x + Math.sin(yaw) * Math.cos(pitch) * camDistance;
           const desiredCamY = Math.max(2.0, player.group.position.y + 2.2 + Math.sin(pitch) * camDistance);
           const desiredCamZ = player.group.position.z + Math.cos(yaw) * Math.cos(pitch) * camDistance;
           const dampFactor = 1 - Math.exp(-9 * dt);
-          smoothCamPos.lerp(_vec3A.set(desiredCamX, desiredCamY, desiredCamZ), dampFactor);
-          smoothLookAt.lerp(
-            _vec3B.set(player.group.position.x, player.group.position.y + 1.6, player.group.position.z),
-            dampFactor,
-          );
+          const focus=_vec3B.set(player.group.position.x,player.group.position.y+1.6,player.group.position.z);
+          const desired=_vec3A.set(desiredCamX,desiredCamY,desiredCamZ);
+          desired.lerpVectors(focus,desired,cameraFraction(focus,desired,obstacles));
+          if(previousPerspective!==perspective){smoothCamPos.copy(desired);smoothLookAt.copy(focus);}
+          else{smoothCamPos.lerp(desired,dampFactor);smoothLookAt.lerp(focus,dampFactor);}
+          // Also constrain the smoothed camera after a fast orbit.
+          smoothCamPos.lerpVectors(focus,smoothCamPos,cameraFraction(focus,smoothCamPos,obstacles));
+          previousPerspective=perspective;
           camera.position.copy(smoothCamPos);
           camera.lookAt(smoothLookAt);
         }
@@ -1077,10 +1071,12 @@ export default function GenesisCityCanvas({
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', clearInputs);
       renderer.domElement.removeEventListener('wheel', onWheel);
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
+      citizens.dispose();
       bloom?.dispose();
       outputPass?.dispose();
       composer?.dispose();
