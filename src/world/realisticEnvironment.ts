@@ -82,6 +82,7 @@ export function createRealisticEnvironment(scene:THREE.Scene,existing:readonly S
  }
  const trees=meshBatch(root,new THREE.CylinderGeometry(1,1.5,1,8),bark,trunk,true);
  const limbs=meshBatch(root,new THREE.CylinderGeometry(.5,1,1,6),bark,branches,true);
+ leaves.envMapIntensity=.45;bark.envMapIntensity=.55;stone.envMapIntensity=.7;
  const foliage=meshBatch(root,new THREE.IcosahedronGeometry(1,2),leaves,crowns,true);
  const hedge=meshBatch(root,new THREE.IcosahedronGeometry(1,1),shrubMat,shrubs,true);
  const bloom=meshBatch(root,new THREE.IcosahedronGeometry(1,1),standard(0xffffff,.9),flowers);
@@ -142,9 +143,41 @@ export function createRealisticEnvironment(scene:THREE.Scene,existing:readonly S
  for(const [x,z] of [[-8,8],[8,8],[0,-9]]){
    const lamp=new THREE.PointLight(0xffd2a0,0,13,2);lamp.position.set(x,3.8,z);root.add(lamp);practicalLights.push(lamp);
  }
+ const grassBlades:Instance[]=[];
+ for(let i=0;i<520;i++){
+  const a=rng()*Math.PI*2,r=48+rng()*100,x=Math.cos(a)*r,z=Math.sin(a)*r;
+  if(nearRoute(x,z)||occupied(x,z,1.2)||nearPool(x,z,1.2))continue;
+  grassBlades.push({x,y:0,z,sx:.5+rng()*.45,sy:.4+rng()*.6,sz:1,ry:rng()*6.2,color:foliagePalette[Math.floor(rng()*foliagePalette.length)]});
+ }
+ for(const d of CITY_DISTRICTS){
+  const x=d.position[0],z=d.position[2],len=Math.hypot(x,z);if(len<15)continue;const ux=x/len,uz=z/len,yaw=Math.atan2(ux,uz),end=len-d.footprintRadius-2;
+  for(const side of [-1,1])for(let t=18;t<end;t+=1.35){
+    if(rng()>.55)continue;
+    const px=ux*t+uz*side*3.35+(rng()-.5)*.35,pz=uz*t-ux*side*3.35+(rng()-.5)*.35;
+    grassBlades.push({x:px,y:0,z:pz,sx:.55+rng()*.4,sy:.45+rng()*.55,sz:1,ry:yaw+(rng()>.5?0:1.2),color:foliagePalette[Math.floor(rng()*foliagePalette.length)]});
+  }
+ }
+ const bladeCanvas=document.createElement('canvas');bladeCanvas.width=64;bladeCanvas.height=128;
+ const bladePen=bladeCanvas.getContext('2d')!;
+ bladePen.clearRect(0,0,64,128);
+ for(let i=0;i<7;i++){
+  bladePen.fillStyle=`rgba(${40+i*8},${90+i*12},${38+i*4},0.92)`;
+  bladePen.beginPath();bladePen.moveTo(32,120);bladePen.quadraticCurveTo(18+i*6,60,28+i*2,8);bladePen.quadraticCurveTo(34,70,32,120);bladePen.fill();
+ }
+ const bladeTex=new THREE.CanvasTexture(bladeCanvas);bladeTex.colorSpace=THREE.SRGBColorSpace;
+ const bladeGeo=new THREE.PlaneGeometry(.7,.9);bladeGeo.translate(0,.45,0);
+ const bladeMat=new THREE.MeshStandardMaterial({map:bladeTex,alphaTest:.35,side:THREE.DoubleSide,roughness:.9,metalness:0});
+ const grass=grassBlades.length?meshBatch(root,bladeGeo,bladeMat,grassBlades,false):null;
+ const grassCross=grassBlades.length?meshBatch(root,bladeGeo,bladeMat,grassBlades.map(b=>({...b,ry:(b.ry||0)+Math.PI/2})),false):null;
  let lastQuality:Quality|undefined,lastMode:Mode|undefined;
  function update(t:number,mode:Mode,quality:Quality,software:boolean){
-  if(quality!==lastQuality){const detailed=!software&&quality!=='low';limbs.visible=detailed;bloom.visible=detailed;hills.visible=detailed;foliage.castShadow=detailed;hedge.castShadow=detailed;trees.castShadow=detailed;lastQuality=quality;}
+  if(quality!==lastQuality){
+    const detailed=!software&&quality!=='low';
+    limbs.visible=detailed;bloom.visible=detailed;hills.visible=detailed;foliage.castShadow=detailed;hedge.castShadow=detailed;trees.castShadow=detailed;
+    const blades=software||quality==='low'?0:quality==='medium'?Math.floor(grassBlades.length*.45):grassBlades.length;
+    if(grass)grass.count=blades;if(grassCross)grassCross.count=blades;
+    lastQuality=quality;
+  }
   if(mode!==lastMode){waterMat.color.setHex(mode==='day'?0x477d8d:mode==='dusk'?0x40566d:0x25495c);lastMode=mode;}
   waterNormals.offset.set(t*.009,t*.006);
   for(const lamp of practicalLights)lamp.intensity=!software&&quality!=='low'?(mode==='day'?0:mode==='dusk'?18:32):0;

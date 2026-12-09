@@ -5,7 +5,14 @@ const base='https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_pav
 const assets={
   earth:'https://cdn.jsdelivr.net/npm/three-globe@2.27.4/example/img/earth-blue-marble.jpg',
   pavement:base+'diff_1k.jpg',
-  'pavement-normal':base+'nor_gl_1k.jpg'
+  'pavement-normal':base+'nor_gl_1k.jpg',
+  'pavement-ao':base+'ao_1k.jpg',
+  'pavement-rough':base+'rough_1k.jpg',
+};
+const hdris={
+  'sky-day':'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloofendal_48d_partly_cloudy_puresky_1k.hdr',
+  'sky-dusk':'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/venice_sunset_1k.hdr',
+  'sky-night':'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/dikhololo_night_1k.hdr',
 };
 await Promise.all(Object.entries(assets).map(async([name,url])=>{
   const response=await fetch(url,{signal:AbortSignal.timeout(25000)});
@@ -13,6 +20,13 @@ await Promise.all(Object.entries(assets).map(async([name,url])=>{
   const bytes=new Uint8Array(await response.arrayBuffer());
   if(bytes[0]!==255||bytes[1]!==216)throw Error('Expected JPEG '+name);
   await writeFile(new URL(name+'.jpg',dir),bytes);console.log('Bundled '+name+' '+bytes.length+' bytes');
+}));
+await Promise.all(Object.entries(hdris).map(async([name,url])=>{
+  const response=await fetch(url,{signal:AbortSignal.timeout(60000)});
+  if(!response.ok)throw Error(name+' returned '+response.status);
+  const bytes=new Uint8Array(await response.arrayBuffer());
+  if(bytes[0]!==0x23||bytes[1]!==0x3f)throw Error('Expected Radiance HDR '+name);
+  await writeFile(new URL(name+'.hdr',dir),bytes);console.log('Bundled '+name+' '+bytes.length+' bytes');
 }));
 
 // Original CC0 vehicle and display track from Innerscene. Inspect the GLB before bundling.
