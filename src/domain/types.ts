@@ -252,6 +252,7 @@ export interface MonthlyProjectionRow {
 
 export interface AIAgentWorker {
   avatarAccent?: string;
+  citizen?: { workplace: string; personality: 'Analytical'|'Collaborative'|'Creative'|'Direct'; schedule: 'Office hours'|'Night shift'|'Flexible'; memory: string; duties: string };
   id: string;
   name: string;
   roleTitle: string;
