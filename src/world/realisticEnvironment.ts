@@ -1,0 +1,129 @@
+import * as THREE from 'three';
+import { CITY_DISTRICTS } from './districts';
+import { blocked, type Obstacle } from './movement';
+type Quality='low'|'medium'|'high'|'ultra';
+type Mode='day'|'dusk'|'night';
+type Instance={x:number;y:number;z:number;sx:number;sy:number;sz:number;rx?:number;ry?:number;rz?:number;color?:number};
+type Solid=Obstacle&{height:number};
+function seeded(seed:number){let s=seed>>>0;return()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};}
+function meshBatch(root:THREE.Object3D,geo:THREE.BufferGeometry,mat:THREE.Material,items:Instance[],shadow=false){
+  const mesh=new THREE.InstancedMesh(geo,mat,items.length);const o=new THREE.Object3D(),c=new THREE.Color();
+  for(let i=0;i<items.length;i++){const a=items[i];o.position.set(a.x,a.y,a.z);o.rotation.set(a.rx||0,a.ry||0,a.rz||0);o.scale.set(a.sx,a.sy,a.sz);o.updateMatrix();mesh.setMatrixAt(i,o.matrix);if(a.color!==undefined)mesh.setColorAt(i,c.setHex(a.color));}
+  mesh.castShadow=shadow;mesh.receiveShadow=true;mesh.computeBoundingSphere();root.add(mesh);return mesh;
+}
+function stoneTexture(seed:number,kind:'stone'|'soil'|'wood'|'asphalt'){
+  const rng=seeded(seed),c=document.createElement('canvas');c.width=c.height=256;const ctx=c.getContext('2d')!;
+  const base=kind==='stone'?[126,132,135]:kind==='soil'?[92,86,69]:kind==='wood'?[127,89,57]:[68,72,76];
+  const im=ctx.createImageData(256,256);
+  for(let y=0;y<256;y++)for(let x=0;x<256;x++){
+    const p=(y*256+x)*4,n=(rng()-.5)*24+Math.sin(x*.08+Math.sin(y*.12)*.5)*3;
+    const grain=kind==='wood'?Math.sin(x*.75+Math.sin(y*.06)*2)*10:0;
+    for(let k=0;k<3;k++)im.data[p+k]=base[k]+n+grain;im.data[p+3]=255;
+  }
+  ctx.putImageData(im,0,0);
+  if(kind==='stone'){ctx.strokeStyle='rgba(35,39,42,.32)';ctx.lineWidth=2;for(let j=0;j<4;j++){ctx.strokeRect((j%2)*64-64,j*64,128,64);ctx.strokeRect((j%2)*64+64,j*64,128,64);ctx.strokeRect((j%2)*64+192,j*64,128,64);}}
+  const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;return tex;
+}
+function standard(color:number,roughness=.8,metalness=0){return new THREE.MeshStandardMaterial({color,roughness,metalness});}
+function plane(root:THREE.Group,geometry:THREE.BufferGeometry,material:THREE.Material,x:number,z:number,y:number){
+ const m=new THREE.Mesh(geometry,material);m.rotation.x=-Math.PI/2;m.position.set(x,y,z);m.receiveShadow=true;root.add(m);return m;
+}
+export function createRealisticEnvironment(scene:THREE.Scene,existing:readonly Solid[]){
+ const root=new THREE.Group();root.name='Genesis realistic landscape and street detail';scene.add(root);
+ const rng=seeded(72164),obstacles:Solid[]=[];
+ const bark=standard(0xffffff,.94),leaves=standard(0xffffff,.89),shrubMat=standard(0xffffff,.95);
+ const barkTex=stoneTexture(884,'wood');bark.map=barkTex;
+ const soilTex=stoneTexture(918,'soil'),stoneTex=stoneTexture(725,'stone');
+ const stone=standard(0xc2c9cc,.83);stone.map=stoneTex;
+ const soil=standard(0x797e62,.98);soil.map=soilTex;
+ const trunk:Instance[]=[],branches:Instance[]=[],crowns:Instance[]=[],shrubs:Instance[]=[],planters:Instance[]=[],flowers:Instance[]=[],pavers:Instance[]=[];
+ const foliagePalette=[0x476c37,0x65834a,0x365b38,0x73934d,0x547947];
+ const occupied=(x:number,z:number,r:number)=>[...existing,...obstacles].some(o=>Math.hypot(x-o.x,z-o.z)<o.radius+r+1.15);
+ const nearRoute=(x:number,z:number)=>{
+   if(Math.hypot(x,z)<14.5)return true;
+   return CITY_DISTRICTS.some(d=>{
+    if(Math.hypot(x-d.spawnPoint[0],z-d.spawnPoint[2])<5)return true;
+    const dx=d.position[0],dz=d.position[2],len2=dx*dx+dz*dz;
+    const t=THREE.MathUtils.clamp((x*dx+z*dz)/len2,0,1);
+    return Math.hypot(x-t*dx,z-t*dz)<5.4;
+   });
+ };
+ function tree(x:number,z:number,s:number){
+  if(occupied(x,z,1.3*s)||nearRoute(x,z))return;
+  const color=foliagePalette[Math.floor(rng()*foliagePalette.length)];
+  const h=2.4*s;
+  planters.push({x,y:.13,z,sx:2.4*s,sy:.26,sz:2.4*s});
+  plane(root,new THREE.CircleGeometry(.99*s,20),soil,x,z,.27);
+  trunk.push({x,y:h*.5+.25,z,sx:.14*s,sy:h,sz:.14*s});
+  for(let i=0;i<5;i++){
+    const a=i*Math.PI*2/5+rng()*.3,l=.75*s,ex=Math.cos(a)*l,ez=Math.sin(a)*l;
+    // Branch cylinders lean from the trunk towards each foliage lobe.
+    branches.push({x:x+ex*.44,y:h+.35*s,z:z+ez*.44,sx:.065*s,sy:1.2*s,sz:.065*s,rz:-Math.cos(a)*.62,rx:Math.sin(a)*.62});
+  }
+  for(let i=0;i<8;i++){
+   const a=i*Math.PI*2/8,rr=i===7?0:.7*s,scale=(.74+rng()*.32)*s;
+   crowns.push({x:x+Math.cos(a)*rr,y:h+(.75+rng()*.55)*s+(i===7?.75*s:0),z:z+Math.sin(a)*rr,sx:scale,sy:scale*(.94+rng()*.3),sz:scale,ry:rng()*6.28,color});
+  }
+  for(let i=0;i<5;i++){const a=i*Math.PI*2/5;shrubs.push({x:x+Math.cos(a)*.83*s,y:.39*s,z:z+Math.sin(a)*.83*s,sx:.24*s,sy:.21*s,sz:.24*s,color:foliagePalette[i]});}
+  obstacles.push({x,z,radius:1.45*s,height:5*s});
+ }
+ // Vary heights and silhouettes across two landscaped belts, avoiding doors and routes.
+ for(let ring=0;ring<3;ring++){const n=ring===0?24:ring===1?32:38;for(let i=0;i<n;i++){const a=(i+ring*.31)/n*Math.PI*2,r=24+ring*19+(rng()-.5)*4;tree(Math.cos(a)*r,Math.sin(a)*r,.76+rng()*.54);}}
+ // Pocket gardens with stone edges, shrubs and color, all collision registered.
+ for(let i=0;i<16;i++){
+  const a=i*Math.PI/8+.13,r=39+(i%2)*10,x=Math.cos(a)*r,z=Math.sin(a)*r;
+  if(occupied(x,z,1.9)||nearRoute(x,z))continue;
+  planters.push({x,y:.16,z,sx:3.5,sy:.32,sz:3.5});
+  plane(root,new THREE.CircleGeometry(1.55,24),soil,x,z,.33);
+  for(let j=0;j<18;j++){const angle=rng()*Math.PI*2,rad=Math.sqrt(rng())*1.35,px=x+Math.cos(angle)*rad,pz=z+Math.sin(angle)*rad;shrubs.push({x:px,y:.53,z:pz,sx:.29,sy:.24,sz:.29,color:foliagePalette[j%5]});if(j%3===0)flowers.push({x:px,y:.75,z:pz,sx:.11,sy:.09,sz:.11,color:j%2?0xf2c5aa:0xd4d9ee});}
+  obstacles.push({x,z,radius:1.9,height:.9});
+ }
+ const trees=meshBatch(root,new THREE.CylinderGeometry(1,1.5,1,8),bark,trunk,true);
+ const limbs=meshBatch(root,new THREE.CylinderGeometry(.5,1,1,6),bark,branches,true);
+ const foliage=meshBatch(root,new THREE.IcosahedronGeometry(1,2),leaves,crowns,true);
+ const hedge=meshBatch(root,new THREE.IcosahedronGeometry(1,1),shrubMat,shrubs,true);
+ const bloom=meshBatch(root,new THREE.IcosahedronGeometry(1,1),standard(0xffffff,.9),flowers);
+ meshBatch(root,new THREE.CylinderGeometry(1,1.06,1,24),stone,planters,true);
+ // Real street-scale curbs, drainage grates and crosswalk markings.
+ const curb:Instance[]=[],drains:Instance[]=[],cross:Instance[]=[];
+ for(const d of CITY_DISTRICTS){
+  const x=d.position[0],z=d.position[2],len=Math.hypot(x,z),ux=x/len,uz=z/len,yaw=Math.atan2(ux,uz),end=len-d.footprintRadius-1;
+  if(end<15)continue;
+  for(const side of [-1,1]){
+    for(let t=14;t<end;t+=2.1){curb.push({x:ux*t+uz*side*2.7,y:.045,z:uz*t-ux*side*2.7,sx:.17,sy:.09,sz:1.98,ry:yaw});}
+    for(let t=17;t<end;t+=9){for(let k=-2;k<=2;k++)drains.push({x:ux*t+uz*side*2.32+ux*k*.065,y:.092,z:uz*t-ux*side*2.32+uz*k*.065,sx:.45,sy:.018,sz:.032,ry:yaw});}
+  }
+  for(let j=-3;j<=3;j++){const t=end-1.3;cross.push({x:ux*t+uz*j*.49,y:.092,z:uz*t-ux*j*.49,sx:.25,sy:.012,sz:1.15,ry:yaw});}
+ }
+ meshBatch(root,new THREE.BoxGeometry(1,1,1),stone,curb);
+ meshBatch(root,new THREE.BoxGeometry(1,1,1),standard(0x343b40,.6,.5),drains);
+ meshBatch(root,new THREE.BoxGeometry(1,1,1),standard(0xbac5c9,.9),cross);
+ // Terraced reflecting pools on unused land; no change to the playable ground height.
+ const waterMat=new THREE.MeshPhysicalMaterial({color:0x376e80,metalness:.28,roughness:.22,clearcoat:1,clearcoatRoughness:.08,envMapIntensity:1.1});
+ const ripples:THREE.Mesh[]=[];
+ for(const [x,z] of [[-46,-35],[46,-35],[-47,36],[47,36]]){
+  if(occupied(x,z,4.2)||nearRoute(x,z)||blocked(x,z,existing))continue;
+  const basin=new THREE.Mesh(new THREE.CylinderGeometry(3.65,3.85,.42,48),stone);basin.position.set(x,.21,z);basin.castShadow=true;basin.receiveShadow=true;root.add(basin);
+  plane(root,new THREE.CircleGeometry(3.35,48),waterMat,x,z,.432);
+  for(let j=0;j<3;j++){
+   const radius=1+j*.72,mat=new THREE.MeshBasicMaterial({color:0xd4f3ff,transparent:true,opacity:.20,depthWrite:false});
+   const ripple=plane(root,new THREE.RingGeometry(radius,radius+.026,48),mat,x,z,.444+j*.002);ripple.userData.phase=j+Math.abs(x);ripples.push(ripple);
+  }
+  obstacles.push({x,z,radius:3.9,height:.55});
+ }
+ // Distant layered foothills are beyond the playable boundary and below the sky shell.
+ const mountainMaterial=standard(0x617283,1);
+ const hills=new THREE.Group();root.add(hills);
+ for(let i=0;i<28;i++){
+  const a=i/28*Math.PI*2,r=226+rng()*18,h=18+rng()*22,w=13+rng()*12;
+  const m=new THREE.Mesh(new THREE.ConeGeometry(w,h,7,1),mountainMaterial);
+  m.position.set(Math.cos(a)*r,h*.4-4,Math.sin(a)*r);m.rotation.y=rng()*6.28;m.scale.z=.85+rng()*.4;hills.add(m);
+ }
+ let lastQuality:Quality|undefined,lastMode:Mode|undefined;
+ function update(t:number,mode:Mode,quality:Quality,software:boolean){
+  if(quality!==lastQuality){const detailed=!software&&quality!=='low';limbs.visible=detailed;bloom.visible=detailed;hills.visible=detailed;foliage.castShadow=detailed;hedge.castShadow=detailed;trees.castShadow=detailed;lastQuality=quality;}
+  if(mode!==lastMode){waterMat.color.setHex(mode==='day'?0x477d8d:mode==='dusk'?0x40566d:0x25495c);lastMode=mode;}
+  for(const r of ripples){r.visible=quality!=='low'&&!software;const phase=t*.8+Number(r.userData.phase);r.scale.setScalar(1+.12*Math.sin(phase));(r.material as THREE.MeshBasicMaterial).opacity=.11+.09*Math.sin(phase);}
+ }
+ return {update,obstacles};
+}
