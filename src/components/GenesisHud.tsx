@@ -87,7 +87,7 @@ function WalkStick({move}:{move:(x:number,z:number)=>void}) {
     const scale=Math.max(1,Math.hypot(x,y));setStick([x/scale,y/scale]);move(x/scale,-y/scale);}
   return <div aria-label="Touch joystick" className="relative h-24 w-24 touch-none rounded-full border border-white/30 bg-slate-950/75 pointer-events-auto"
     onPointerDown={e=>{if(finger.current!==null)return;finger.current=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId);update(e)}}
-    onPointerMove={update} onLostPointerCapture={e=>{if(finger.current===e.pointerId)release()}}>
+    onPointerMove={update} onPointerUp={e=>{if(finger.current===e.pointerId)release()}} onPointerCancel={e=>{if(finger.current===e.pointerId)release()}} onLostPointerCapture={e=>{if(finger.current===e.pointerId)release()}}>
     <span className="absolute left-1/2 top-1/2 h-9 w-9 rounded-full border border-cyan-200/70 bg-cyan-800" style={{transform:'translate(-50%,-50%) translate('+stick[0]*30+'px,'+stick[1]*30+'px)'}}/>
   </div>;
 }
@@ -120,6 +120,7 @@ export default function GenesisHud({
   onDismissOnboarding,
   onToggleCommandTerminal,
   onTouchInput,
+  playerPos,
   onRestartOnboarding,
 }: GenesisHudProps) {
   const [cmdInput, setCmdInput] = useState('');
@@ -307,8 +308,8 @@ export default function GenesisHud({
       {/* BOTTOM PERIMETER: Proximity Prompt + Collapsible District Dock + Mobile Touch Controls */}
       <div className="flex flex-col items-center gap-2.5">
         {/* Mobile Touch Controls on narrow viewports */}
-        <div className="hidden max-md:flex [@media(any-pointer:coarse)]:flex w-full items-end justify-between px-1 pointer-events-none">
-          <WalkStick move={onTouchInput}/>
+        <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-3 z-30 flex items-end gap-2 pointer-events-none">
+          <div className="text-center"><WalkStick move={onTouchInput}/><output aria-label="Player coordinates" className="text-[10px] text-white bg-slate-950/80 rounded px-1">{playerPos.x.toFixed(1)}, {playerPos.z.toFixed(1)}</output></div>
           <button
             type="button"
             onClick={() => onTouchInput(0, 0, true)}
