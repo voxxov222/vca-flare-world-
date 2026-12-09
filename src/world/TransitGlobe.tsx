@@ -38,6 +38,7 @@ export function TransitGlobe({player, destination, select}:{player:Point;destina
   const here=sphere(player);
   const centre=(p:number[])=>[Math.atan2(p[0],p[2]),Math.asin(p[1])];
   const [pose,setPose]=useState(()=>centre(here));
+  useEffect(()=>{if(destination>=0)setPose(centre(sites[destination]))},[destination]);
   const [zoom,setZoom]=useState(1);
   const drag=useRef<{id:number;x:number;y:number}|null>(null);
   function project(p:number[]) {

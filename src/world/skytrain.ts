@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import projects from './projects.json';
 
@@ -120,6 +121,20 @@ export function createSkytrain(scene: THREE.Scene) {
   }
   train.traverse(o=>{if(o instanceof THREE.Mesh){o.castShadow=true;o.receiveShadow=true;}});
   scene.add(train);
+  let nose=2.85,railActive=true;
+  const placeholder=train.children.slice();
+  new GLTFLoader().load('/world-assets/light-rail.glb',({scene:model})=>{
+    if(!railActive){model.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])m.dispose()}});return;}
+    const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3());
+    if(size.x>size.z)model.rotation.y=Math.PI/2;
+    bounds.setFromObject(model);bounds.getSize(size);
+    model.scale.setScalar(1.95/Math.max(.1,size.x));bounds.setFromObject(model);
+    const center=bounds.getCenter(new THREE.Vector3());
+    model.position.set(-center.x,-bounds.min.y+.04,-center.z);nose=(bounds.max.z-bounds.min.z)/2+.12;
+    model.traverse(o=>{if(o instanceof THREE.Mesh){o.castShadow=true;o.receiveShadow=true;}});
+    placeholder.forEach(o=>o.visible=false);train.add(model);
+  },undefined,()=>{});
+
   train.position.copy(points[0]);
   const metres=[0];
   for(let i=1;i<points.length;i++)metres.push(metres[i-1]+points[i].distanceTo(points[i-1]));
@@ -127,6 +142,7 @@ export function createSkytrain(scene: THREE.Scene) {
   const facing=new THREE.Vector3(),eye=new THREE.Vector3();
   return {
     board(stop:number){goal=metres[stop===0?1:stop+3];},
+    dispose(){railActive=false;},
     get speed(){return velocity/18;},
     get position(){return train.position;},
     step(dt:number,camera:THREE.PerspectiveCamera,skip:boolean,windowSeat:boolean){
@@ -142,10 +158,10 @@ export function createSkytrain(scene: THREE.Scene) {
       train.rotation.y=Math.atan2(facing.x,facing.z);
       const pos=train.position;
       if(windowSeat){
-        eye.set(pos.x+facing.x*2.85, pos.y+1.45,pos.z+facing.z*2.85);
+        eye.set(pos.x+facing.x*nose, pos.y+1.45,pos.z+facing.z*nose);
         camera.position.copy(eye);camera.lookAt(eye.x+facing.x*12,eye.y-.5,eye.z+facing.z*12);
       }else{
-        eye.set(pos.x-facing.x*8+facing.z*3,pos.y+4.3,pos.z-facing.z*8-facing.x*3);
+        eye.set(pos.x-facing.x*(nose+6)+facing.z*(nose*.58+2),pos.y+4.3,pos.z-facing.z*(nose+6)-facing.x*(nose*.58+2));
         camera.position.lerp(eye,1-Math.exp(-6*dt));camera.lookAt(pos.x+facing.x*2,pos.y+1,pos.z+facing.z*2);
       }
       if(travelled===goal){velocity=0;return true;}return false;

@@ -1202,6 +1202,7 @@ export default function GenesisCityCanvas({
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
+      railway.dispose();
       citizens.dispose();
       bloom?.dispose();
       outputPass?.dispose();
