@@ -8,6 +8,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createCinematicEnvironment, detailDistrict } from './cinematicEnvironment';
 import { moveWithCollision, cameraFraction, dampAngle, blocked } from './movement';
 import { createStreetLife } from './streetLife';
+import { createRealisticEnvironment } from './realisticEnvironment';
 import { CITY_DISTRICTS, type CityDistrictMeta } from './districts';
 import type { DistrictId, AIAgentWorker } from '../domain/types';
 import { createLivingCitizens } from './livingCitizens';
@@ -530,8 +531,10 @@ export default function GenesisCityCanvas({
     const groundMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: roadTex,
-      roughness: 0.78,
-      metalness: 0.18,
+      bumpMap: roadTex,
+      bumpScale: 0.035,
+      roughness: 0.92,
+      metalness: 0.03,
     });
     const obsidianMat = new THREE.MeshStandardMaterial({
       color: 0x0f172a,
@@ -628,59 +631,9 @@ export default function GenesisCityCanvas({
 
     const cinematic = createCinematicEnvironment(scene);
     const street = createStreetLife(scene);
-    const obstacles = [...CITY_DISTRICTS.map(d=>({x:d.position[0],z:d.position[2],radius:d.footprintRadius,height:d.id==='flare'?28:26})),...street.obstacles];
-
-    // Instanced Two-Part Boulevard Trees & Metallic Planters (28 instances)
-    const treeCount = 28;
-    const trunkGeo = new THREE.CylinderGeometry(0.12, 0.21, 1.9, 8);
-    const trunkMat = new THREE.MeshStandardMaterial({
-      color: 0x665343,
-      roughness: 0.96,
-    });
-    const treeTrunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
-    const treeCanopyGeo = new THREE.IcosahedronGeometry(1.15, 1);
-    const treeMat = new THREE.MeshStandardMaterial({
-      roughness: 0.9,
-    });
-    const treeInst = new THREE.InstancedMesh(treeCanopyGeo, treeMat, treeCount * 5);
-    const limbs = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount * 4);
-    const leafColors = [0x406942, 0x56804d, 0x62834e, 0x476f49, 0x709354];
-    const treePart = new THREE.Object3D();
-    for (let i = 0; i < treeCount; i++) {
-      const angle = (i / treeCount) * Math.PI * 2;
-      const r = i % 2 === 0 ? 25.5 : 46;
-      const s = 0.85 + (i % 4) * 0.12;
-      _vec3A.set(Math.cos(angle) * r, 0.95 * s, Math.sin(angle) * r);
-      _quat.identity();
-      _scale.set(s, s, s);
-      _mat4.compose(_vec3A, _quat, _scale);
-      treeTrunkInst.setMatrixAt(i, _mat4);
-
-      const x = Math.cos(angle) * r;
-      const z = Math.sin(angle) * r;
-      for (let lobe = 0; lobe < 5; lobe++) {
-        const heading = i * 2.4 + lobe * Math.PI / 2;
-        const offset = lobe === 4 ? 0 : 0.67 * s;
-        const dx = Math.cos(heading);
-        const dz = Math.sin(heading);
-        treePart.position.set(x + dx * offset, (lobe === 4 ? 3.1 : 2.4) * s, z + dz * offset);
-        treePart.rotation.set(0.1 * lobe, heading, 0);
-        treePart.scale.set(0.86 * s, (0.93 + lobe * 0.035) * s, 0.79 * s);
-        treePart.updateMatrix();
-        treeInst.setMatrixAt(i * 5 + lobe, treePart.matrix);
-        treeInst.setColorAt(i * 5 + lobe, new THREE.Color(leafColors[(i + lobe) % 5]));
-        if (lobe < 4) {
-          treePart.position.set(x + dx * 0.3 * s, 1.74 * s, z + dz * 0.3 * s);
-          treePart.rotation.set(0, -heading, -0.66, 'YXZ');
-          treePart.scale.set(0.55 * s, 0.64 * s, 0.55 * s);
-          treePart.updateMatrix();
-          limbs.setMatrixAt(i * 4 + lobe, treePart.matrix);
-        }
-      }
-    }
-    treeTrunkInst.computeBoundingSphere();
-    treeInst.computeBoundingSphere();
-    scene.add(treeTrunkInst, limbs, treeInst);
+    const existingObstacles = [...CITY_DISTRICTS.map(d=>({x:d.position[0],z:d.position[2],radius:d.footprintRadius,height:d.id==='flare'?28:26})),...street.obstacles];
+    const realistic = createRealisticEnvironment(scene,existingObstacles);
+    const obstacles = [...existingObstacles,...realistic.obstacles];
 
     // Instanced Sky Traffic Shuttles (12 flying vehicles)
     const shuttleCount = 12;
@@ -888,10 +841,13 @@ export default function GenesisCityCanvas({
         renderer.setPixelRatio(ratio);
         composer?.setPixelRatio(ratio);
         renderer.shadowMap.enabled = !isSoftwareGl && quality !== 'low';
-        if (bloom) bloom.strength = quality === 'ultra' ? 0.48 : 0.30;
+        if (bloom) bloom.strength = quality === 'ultra' ? 0.28 : 0.17;
+        const shadowSize=quality==='ultra'?2048:1024;
+        if(keyLight.shadow.mapSize.x!==shadowSize){keyLight.shadow.mapSize.set(shadowSize,shadowSize);keyLight.shadow.map?.dispose();keyLight.shadow.map=null;keyLight.shadow.needsUpdate=true;}
         appliedQuality = quality;
       }
       cinematic.update(elapsed, lightingMode, quality, isSoftwareGl);
+      realistic.update(elapsed, lightingMode, quality, isSoftwareGl);
       if (mode!==previousMode) {clearInputs();clickMoveTarget=null;previousMode=mode;}
       street.update(elapsed,quality,clickMoveTarget);
       citizens.sync(propsRef.current.agents,elapsed,mode==='paused'?0:dt,lightingMode,quality,player.group.position);
@@ -911,18 +867,24 @@ export default function GenesisCityCanvas({
       if (lightingMode === 'day') {
         (scene.background as THREE.Color).setHex(0x9ebed4);
         (scene.fog as THREE.FogExp2).color.setHex(0x9ebed4);
-        keyLight.intensity = 2.4;
-        hemiLight.intensity = 1.05;
+        keyLight.color.setHex(0xfff3dd);keyLight.position.set(42,68,38);
+        keyLight.intensity = 2.8;
+        hemiLight.color.setHex(0xaed1ef);hemiLight.intensity = 1.5;
+        rimLight.intensity=.25;
       } else if (lightingMode === 'dusk') {
         (scene.background as THREE.Color).setHex(0x121024);
         (scene.fog as THREE.FogExp2).color.setHex(0x49344f);
-        keyLight.intensity = 1.75;
-        hemiLight.intensity = 0.85;
+        keyLight.color.setHex(0xffbc88);keyLight.position.set(-65,25,-40);
+        keyLight.intensity = 2.0;
+        hemiLight.color.setHex(0x91a8df);hemiLight.intensity = .85;
+        rimLight.intensity=.45;
       } else {
         (scene.background as THREE.Color).setHex(0x070b14);
         (scene.fog as THREE.FogExp2).color.setHex(0x1b2945);
-        keyLight.intensity = 1.9;
-        hemiLight.intensity = 0.75;
+        keyLight.color.setHex(0xa9c7ee);keyLight.position.set(-42,58,-38);
+        keyLight.intensity = .95;
+        hemiLight.color.setHex(0x7b9bc5);hemiLight.intensity = .8;
+        rimLight.intensity=.55;
       }
 
       // Dynamic HQ scaling based on verified progression level
