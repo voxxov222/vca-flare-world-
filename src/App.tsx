@@ -451,6 +451,8 @@ export default function App() {
       <div className="relative w-screen h-screen overflow-hidden bg-[#070b14] text-slate-100 select-none">
         {/* Full-bleed 3D Three.js Genesis City Canvas */}
         <GenesisCityCanvas
+          mapOpen={showMinimap}
+          setMapOpen={setShowMinimap}
           gameState={activeDistrict || showOnboarding || showCommandTerminal ? 'paused' : gameState}
           qualityPreset={qualityPreset}
           cameraPerspective={cameraPerspective}

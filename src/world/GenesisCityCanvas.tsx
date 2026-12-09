@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { createSkytrain, station, stops } from './skytrain';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -23,6 +24,8 @@ export interface SpatialPeer {
 }
 
 export interface GenesisCityCanvasProps {
+  mapOpen: boolean;
+  setMapOpen: (open:boolean) => void;
   gameState: 'title' | 'playing' | 'paused';
   qualityPreset: 'low' | 'medium' | 'high' | 'ultra';
   cameraPerspective: 'third' | 'first';
@@ -371,6 +374,7 @@ function buildCompositeDistrictBuilding(
 }
 
 export default function GenesisCityCanvas({
+  mapOpen, setMapOpen,
   gameState,
   qualityPreset,
   cameraPerspective,
@@ -390,6 +394,15 @@ export default function GenesisCityCanvas({
   avatarHelmet,
   touchInputRef,
 }: GenesisCityCanvasProps) {
+  const [destination, setDestination] = useState(-1);
+  const [arrival, setArrival] = useState(-1);
+  const [riding, setRiding] = useState(false);
+  const [search, setSearch] = useState('');
+  const [zoom, setZoom] = useState(1);
+  const [bearing, setBearing] = useState(0);
+  const ride = useRef<number | null>(null);
+  const view = useRef({open:false, destination:-1, zoom:1, bearing:0});
+  view.current = {open:mapOpen, destination, zoom, bearing};
   const mountRef = useRef<HTMLDivElement | null>(null);
 
   const propsRef = useRef({
@@ -633,7 +646,12 @@ export default function GenesisCityCanvas({
     const street = createStreetLife(scene);
     const existingObstacles = [...CITY_DISTRICTS.map(d=>({x:d.position[0],z:d.position[2],radius:d.footprintRadius,height:d.id==='flare'?28:26})),...street.obstacles];
     const realistic = createRealisticEnvironment(scene,existingObstacles);
-    const obstacles = [...existingObstacles,...realistic.obstacles];
+    const railway = createSkytrain(scene);
+    const pavilions = stops.slice(1).map((_,i) => {
+      const p = station(i+1), a = i*Math.PI/16;
+      return {x:p.x+Math.sin(a)*4.6, z:p.z-Math.cos(a)*4.6, radius:3.55, height:6+(i*7%11)};
+    });
+    const obstacles = [...existingObstacles,...realistic.obstacles,...pavilions];
 
     // Instanced Sky Traffic Shuttles (12 flying vehicles)
     const shuttleCount = 12;
@@ -956,7 +974,33 @@ export default function GenesisCityCanvas({
         propsRef.current.onTeleportComplete();
       }
 
-      if (mode === 'title') {
+      if (mode === 'playing' && ride.current !== null) {
+        const stop = ride.current;
+        railway.board(stop);
+        player.group.visible = false;
+        clickMoveTarget = null;
+        velocityX = velocityZ = 0;
+        if (railway.step(dt, camera)) {
+          player.group.position.copy(railway.exit(stop));
+          playerVy = 0;
+          isGrounded = true;
+          previousPerspective = undefined;
+          ride.current = null;
+          setRiding(false);
+          setArrival(stop);
+          setDestination(stop);
+          setMapOpen(true);
+        }
+      } else if (mode === 'playing' && view.current.open) {
+        const { destination: selected, zoom: scale, bearing: angle } = view.current;
+        const hall = CITY_DISTRICTS.find(d=>d.id==='city-hall')!;
+        const focus = selected === -2 ? _vec3A.set(hall.position[0],0,hall.position[2]) : selected < 0 ? _vec3A.set(0,0,0) : _vec3A.copy(station(selected));
+        (scene.fog as THREE.FogExp2).density = 0.0008;
+        const distance = (selected === -1 ? 235 : 52) / scale;
+        camera.position.set(focus.x+Math.sin(angle)*distance,focus.y+distance*0.94,focus.z+Math.cos(angle)*distance);
+        camera.lookAt(focus);
+        previousPerspective = undefined;
+      } else if (mode === 'title') {
         // Live World Camera Tour flyover framed cleanly above southern plaza
         const flyAngle = 0.25 + elapsed * 0.075;
         _vec3A.set(Math.sin(flyAngle) * 60, 32 + Math.sin(elapsed * 0.20) * 5, Math.cos(flyAngle) * 60);
@@ -1127,10 +1171,39 @@ export default function GenesisCityCanvas({
   }, []);
 
   return (
-    <div
-      ref={mountRef}
-      data-testid="genesis-city-canvas"
-      className="fixed inset-0 w-full h-full bg-[#070b14]"
-    />
+    <>
+      <div ref={mountRef} data-testid="genesis-city-canvas" className="fixed inset-0 w-full h-full bg-[#070b14]" />
+      {gameState === 'playing' && <div className="fixed left-3 top-[22%] z-40 max-w-[min(22rem,92vw)] text-white">
+        {!mapOpen && <button disabled={riding} className="rounded-lg bg-slate-950/95 px-3 py-2 text-sm border border-cyan-400/60" onClick={() => setMapOpen(true)}>
+          {riding ? 'SkyTrain · In transit' : 'World map · SkyTrain'}
+        </button>}
+        {mapOpen && !riding && <section aria-label="3D world map" className="space-y-3 max-h-[68dvh] overflow-y-auto rounded-xl border border-cyan-400/60 bg-slate-950/95 p-4">
+          <div className="flex items-center justify-between gap-6"><strong>VCA City</strong><button onClick={() => setMapOpen(false)} aria-label="Close world map">✕</button></div>
+          <p className="text-xs text-cyan-200">Digital business incorporation capital of the Flare world</p>
+          <div className="flex flex-wrap gap-2 text-xs">
+            <button onClick={() => {setDestination(-1);setZoom(1)}}>City overview</button>
+            <button onClick={() => {setDestination(-2);setZoom(1)}}>City Hall · Incorporation</button>
+            <button onClick={() => setBearing(b=>b+Math.PI/6)}>Rotate view</button>
+            <button onClick={() => setZoom(z=>Math.min(3,z+0.5))}>Zoom in</button>
+            <button onClick={() => setZoom(z=>Math.max(0.8,z-0.5))}>Zoom out</button>
+          </div>
+          <label className="block text-xs">Find a station
+            <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Project or district" className="mt-1 block w-full rounded bg-slate-800 p-2" />
+          </label>
+          <div className="max-h-32 overflow-y-auto space-y-1" aria-label="SkyTrain stations">
+            {stops.map((stop,i)=> (stop.name+' '+stop.category).toLowerCase().includes(search.toLowerCase()) &&
+              <button key={stop.url} aria-pressed={destination===i} className={'block text-left text-sm w-full px-2 py-1 rounded '+(destination===i?'bg-cyan-900':'bg-slate-900')} onClick={()=>{setDestination(i);setZoom(1)}}>
+                {stop.name} <small className="text-slate-400">{stop.category}</small>
+              </button>)}
+          </div>
+          {arrival < 0 && <p className="text-xs">First departure from Genesis Plaza stops at Flare Network Centre.</p>}
+          {arrival >= 0 && <div className="text-xs">At {stops[arrival].name} · <a className="underline text-cyan-200" target="_blank" rel="noopener noreferrer" href={stops[arrival].url}>Visit project ↗</a></div>}
+          <button disabled={arrival>=0 && (destination<0 || arrival===destination)} className="rounded bg-cyan-800 px-3 py-2 text-sm disabled:opacity-40" onClick={()=>{
+            ride.current = arrival<0 ? 0 : destination;
+            setRiding(true); setMapOpen(false);
+          }}>Ride to {arrival<0 ? stops[0].name : stops[destination]?.name || 'selected station'}</button>
+        </section>}
+      </div>}
+    </>
   );
 }
