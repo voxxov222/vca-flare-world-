@@ -14,3 +14,13 @@ await Promise.all(Object.entries(assets).map(async([name,url])=>{
   if(bytes[0]!==255||bytes[1]!==216)throw Error('Expected JPEG '+name);
   await writeFile(new URL(name+'.jpg',dir),bytes);console.log('Bundled '+name+' '+bytes.length+' bytes');
 }));
+
+// Original CC0 vehicle and display track from Innerscene. Inspect the GLB before bundling.
+const railResponse=await fetch('https://www.innerscene.com/api/library/light-rail-vehicle-2-sections-on-ballasted-track-52769f3d/download',{signal:AbortSignal.timeout(25000)});
+if(!railResponse.ok)throw Error('Rail car download '+railResponse.status);
+const railBytes=Buffer.from(await railResponse.arrayBuffer());
+if(railBytes.toString('ascii',0,4)!=='glTF')throw Error('Invalid rail model');
+const doc=JSON.parse(railBytes.toString('utf8',20,20+railBytes.readUInt32LE(12)));
+console.log('Rail GLB groups:',JSON.stringify(doc.nodes.map(n=>n.name).slice(0,110)));
+console.log('Rail materials:',JSON.stringify(doc.materials?.map(m=>m.name)));
+await writeFile(new URL('light-rail.glb',dir),railBytes);
