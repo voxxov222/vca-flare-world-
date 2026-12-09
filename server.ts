@@ -377,7 +377,7 @@ app.post('/api/ai/officer', rateLimit(20), async (req, res) => {
 
 app.post('/api/ai/agent-task', rateLimit(20), async (req, res) => {
   const { agentName, roleTitle, taskTitle, taskPrompt, permissions } = req.body ?? {};
-  if (typeof taskPrompt !== 'string' || taskPrompt.trim().length < 3) {
+  if (typeof taskPrompt !== 'string' || taskPrompt.trim().length < 3 || taskPrompt.length > 18000 || typeof agentName !== 'string' || agentName.length > 120 || typeof roleTitle !== 'string' || roleTitle.length > 160 || typeof taskTitle !== 'string' || taskTitle.length > 300 || !Array.isArray(permissions) || permissions.length > 30 || permissions.some(p => typeof p !== 'string' || p.length > 200)) {
     return res.status(400).json({ error: 'Task prompt is required.' });
   }
 
@@ -396,7 +396,7 @@ app.post('/api/ai/agent-task', rateLimit(20), async (req, res) => {
   try {
     const ai = getGeminiClient();
     const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
+      model: process.env.GENESIS_AGENT_MODEL || 'gemini-4-hydrogen',
       contents: `Role: ${agentName} (${roleTitle})\nPermitted tools: ${(permissions || []).join(', ')}\nTask: ${taskTitle}\nInstructions: ${taskPrompt}\n\nProduce a concrete, structured draft deliverable clearly marked as requiring founder review before external use.`,
       config: {
         systemInstruction:
