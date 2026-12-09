@@ -63,8 +63,8 @@ export function detailDistrict(group: THREE.Group, d: CityDistrictMeta) {
   const steel = surface(0xa8bacb,0.75,0.32);
   const dark = surface(0x233b50,0.5,0.25);
   const accent = glow(d.accentHex);
-  const lit = glow(0xffffff);
-  const frames: Block[] = [], windows: Block[] = [], trim: Block[] = [], masses: Block[] = [];
+  const lit = new THREE.MeshStandardMaterial({color:0xffffff,metalness:.67,roughness:.19,envMapIntensity:1.25,emissive:0x182e42,emissiveIntensity:.38});
+  const frames: Block[] = [], windows: Block[] = [], trim: Block[] = [], masses: Block[] = [], warmWindows: Block[] = [], sills:Block[]=[];
   const isFlare = d.id === 'flare', isHall = d.id === 'city-hall';
   if (isFlare) {
     for (let i=0;i<8;i++) {
@@ -95,7 +95,8 @@ export function detailDistrict(group: THREE.Group, d: CityDistrictMeta) {
         for(let col=0;col<n;col++){
           const u=(col-(n-1)/2)*1.1;
           frames.push(place(u-0.48,y,0.03,0.08,1.48,0.18));
-          if(rng()>.28) windows.push(place(u,y,0.10,0.78,1.02,0.035,rng()>.82?0xffd7a0:rng()>.44?0x77b8d8:0x36546b));
+          const roll=rng();
+          if(roll>.15){const pane=place(u,y,0.11,0.78,1.02,0.035,roll>.90?0xe5b884:roll>.45?0x759bb1:0x36516a);if(roll>.90)warmWindows.push(pane);else windows.push(pane);sills.push(place(u,y-.56,.16,.86,.07,.22));}
         }
       }
       trim.push(place(-across/2+0.15,h/2+0.8,0.16,0.12,h,0.14));
@@ -128,6 +129,15 @@ export function detailDistrict(group: THREE.Group, d: CityDistrictMeta) {
   }
   if(frames.length) batch(group,frames,steel);
   if(windows.length) batch(group,windows,lit);
+  if(warmWindows.length)batch(group,warmWindows,new THREE.MeshStandardMaterial({color:0xffffff,roughness:.38,metalness:.18,emissive:0x9f6534,emissiveIntensity:.45}));
+  if(sills.length)batch(group,sills,steel);
+  // Architectural entrance canopy and wall panels remain within the district footprint.
+  const doorDir=new THREE.Vector3(-d.position[0],0,-d.position[2]).normalize();
+  const entrance=new THREE.Group(); entrance.position.copy(doorDir).multiplyScalar(6.1); entrance.rotation.y=Math.atan2(doorDir.x,doorDir.z);
+  const canopy=new THREE.Mesh(new THREE.BoxGeometry(4.1,.22,1.7),steel);canopy.position.set(0,3.95,.15);canopy.castShadow=true;entrance.add(canopy);
+  const door=new THREE.Mesh(new THREE.BoxGeometry(2.7,2.85,.10),new THREE.MeshStandardMaterial({color:0x203c52,metalness:.65,roughness:.16,envMapIntensity:1.3}));door.position.set(0,1.5,-.36);entrance.add(door);
+  const mullion=new THREE.Mesh(new THREE.BoxGeometry(.09,2.85,.12),steel);mullion.position.set(0,1.5,-.29);entrance.add(mullion);
+  const overhead=new THREE.Mesh(new THREE.BoxGeometry(2.9,.06,.12),new THREE.MeshBasicMaterial({color:0xffebcf}));overhead.position.set(0,3.08,-.20);entrance.add(overhead);group.add(entrance);
   if(trim.length) batch(group,trim,accent);
   if(masses.length) batch(group,masses,dark,true);
   group.add(districtSign(d));
@@ -203,14 +213,17 @@ export function createCinematicEnvironment(scene: THREE.Scene) {
   // Procedural atmospheric sky: gradient, sun/moon, subtle stars and horizon haze.
   const skyMat=new THREE.ShaderMaterial({
     side:THREE.BackSide,depthWrite:false,fog:false,
-    uniforms:{top:{value:new THREE.Color(0x050919)},horizon:{value:new THREE.Color(0x243a60)},orb:{value:new THREE.Color(0x9fc8ff)},night:{value:1},time:{value:0}},
+    uniforms:{top:{value:new THREE.Color(0x050919)},horizon:{value:new THREE.Color(0x243a60)},orb:{value:new THREE.Color(0x9fc8ff)},night:{value:1},time:{value:0},clouds:{value:1},sunDirection:{value:new THREE.Vector3(-.50,.38,-.72).normalize()}},
     vertexShader:`varying vec3 vDir; void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-    fragmentShader:`varying vec3 vDir;uniform vec3 top;uniform vec3 horizon;uniform vec3 orb;uniform float night;uniform float time;
+    fragmentShader:`varying vec3 vDir;uniform vec3 top;uniform vec3 horizon;uniform vec3 orb;uniform float night;uniform float time;uniform float clouds;uniform vec3 sunDirection;
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+      float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+      float fbm(vec2 p){float v=0.0,a=.5;for(int i=0;i<4;i++){v+=a*noise(p);p=p*2.04+vec2(7.2,3.5);a*=.5;}return v;}
       void main(){vec3 d=normalize(vDir);float h=clamp(d.y,0.0,1.0);vec3 c=mix(horizon,top,pow(h,0.55));
-      float s=dot(d,normalize(vec3(-0.5,0.38,-0.72)));c+=orb*(pow(max(s,0.0),70.0)*0.18+smoothstep(0.9990,0.9997,s)*0.9);
+      float s=dot(d,sunDirection);c+=orb*(pow(max(s,0.0),70.0)*0.18+smoothstep(0.9990,0.9997,s)*0.9);
       vec2 p=vec2(atan(d.z,d.x),asin(d.y))*190.0;float st=hash(floor(p));float star=smoothstep(0.995,1.0,st)*(1.0-smoothstep(0.05,0.17,length(fract(p)-0.5)));
       c+=star*night*smoothstep(0.06,0.38,h)*(0.75+0.25*sin(time*0.6+st*400.0));
+      if(clouds>.5&&d.y>.045){vec2 cp=d.xz/max(.12,d.y)*2.5+vec2(time*.004,-time*.002);float n=fbm(cp);float mask=smoothstep(.47,.73,n)*smoothstep(.045,.18,d.y);vec3 cloudColor=mix(vec3(.67,.73,.8),vec3(.05,.075,.13),night);cloudColor+=orb*pow(max(s,0.0),8.0)*.2;c=mix(c,cloudColor,mask*.76);}
       gl_FragColor=vec4(c,1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -222,7 +235,8 @@ export function createCinematicEnvironment(scene: THREE.Scene) {
   function update(elapsed:number,mode:Lighting,quality:Quality,software:boolean){
     skyMat.uniforms.time.value=elapsed;
     if(mode!==lastMode){
-      const palette=mode==='day'?[0x2765ac,0xc0d9e8,0xffe4bb,0]:mode==='dusk'?[0x18224b,0xa05355,0xffb17b,.35]:[0x050919,0x243a60,0x9fc8ff,1];
+      const palette=mode==='day'?[0x477eb9,0xc5dceb,0xffe4bb,0]:mode==='dusk'?[0x33466f,0xc27c66,0xffb17b,.35]:[0x050919,0x243a60,0x9fc8ff,1];
+      if(mode==='day')skyMat.uniforms.sunDirection.value.set(42,68,38).normalize();else if(mode==='dusk')skyMat.uniforms.sunDirection.value.set(-65,25,-40).normalize();else skyMat.uniforms.sunDirection.value.set(-42,58,-38).normalize();
       skyMat.uniforms.top.value.setHex(palette[0]);skyMat.uniforms.horizon.value.setHex(palette[1]);
       skyMat.uniforms.orb.value.setHex(palette[2]);skyMat.uniforms.night.value=palette[3];
       windowMaterial.color.setHex(mode==='day'?0x526c83:0xffffff);
@@ -230,6 +244,7 @@ export function createCinematicEnvironment(scene: THREE.Scene) {
     }
     if(quality!==lastQuality){
       skylineWindows.visible=!software&&quality!=='low';
+      skyMat.uniforms.clouds.value=!software&&(quality==='high'||quality==='ultra')?1:0;
       lastQuality=quality;
     }
     beaconMaterial.color.setRGB(1,.10+.12*Math.sin(elapsed*2),.18);
