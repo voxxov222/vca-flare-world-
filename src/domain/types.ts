@@ -251,6 +251,7 @@ export interface MonthlyProjectionRow {
 }
 
 export interface AIAgentWorker {
+  avatarAccent?: string;
   id: string;
   name: string;
   roleTitle: string;
