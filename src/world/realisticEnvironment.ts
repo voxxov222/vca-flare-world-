@@ -102,6 +102,18 @@ export function createRealisticEnvironment(scene:THREE.Scene,existing:readonly S
  meshBatch(root,new THREE.BoxGeometry(1,1,1),standard(0xbac5c9,.9),cross);
  // Terraced reflecting pools on unused land; no change to the playable ground height.
  const waterMat=new THREE.MeshPhysicalMaterial({color:0x376e80,metalness:.28,roughness:.22,clearcoat:1,clearcoatRoughness:.08,envMapIntensity:1.1});
+ // Analytic tileable wave normals; linear color space for physical normal data.
+ const normalSize=128,data=new Uint8Array(normalSize*normalSize*4);
+ for(let y=0;y<normalSize;y++)for(let x=0;x<normalSize;x++){
+   const a=x/normalSize*Math.PI*2,b=y/normalSize*Math.PI*2;
+   const dx=.15*Math.cos(a*3+b*2)+.08*Math.cos(a*5-b*3);
+   const dy=.10*Math.cos(a*3+b*2)-.048*Math.cos(a*5-b*3);
+   const p=(y*normalSize+x)*4;
+   data[p]=Math.round((.5-dx*.5)*255);data[p+1]=Math.round((.5-dy*.5)*255);data[p+2]=Math.round((.5+.5*Math.sqrt(1-dx*dx-dy*dy))*255);data[p+3]=255;
+ }
+ const waterNormals=new THREE.DataTexture(data,normalSize,normalSize,THREE.RGBAFormat);
+ waterNormals.wrapS=waterNormals.wrapT=THREE.RepeatWrapping;waterNormals.magFilter=THREE.LinearFilter;waterNormals.minFilter=THREE.LinearMipmapLinearFilter;waterNormals.generateMipmaps=true;waterNormals.repeat.set(4,4);waterNormals.needsUpdate=true;
+ waterMat.normalMap=waterNormals;waterMat.normalScale.set(.42,.42);
  const ripples:THREE.Mesh[]=[];
  for(const [x,z] of poolSites){
   if(occupied(x,z,4.2)||nearRoute(x,z)||blocked(x,z,existing))continue;
@@ -113,18 +125,29 @@ export function createRealisticEnvironment(scene:THREE.Scene,existing:readonly S
   }
   obstacles.push({x,z,radius:3.9,height:.55});
  }
- // Distant layered foothills are beyond the playable boundary and below the sky shell.
- const mountainMaterial=standard(0x617283,1);
+ // A continuous, irregular mountain ridgeline instead of isolated geometric peaks.
  const hills=new THREE.Group();root.add(hills);
- for(let i=0;i<28;i++){
-  const a=i/28*Math.PI*2,r=226+rng()*18,h=18+rng()*22,w=13+rng()*12;
-  const m=new THREE.Mesh(new THREE.ConeGeometry(w,h,7,1),mountainMaterial);
-  m.position.set(Math.cos(a)*r,h*.4-4,Math.sin(a)*r);m.rotation.y=rng()*6.28;m.scale.z=.85+rng()*.4;hills.add(m);
+ for(let layer=0;layer<2;layer++){
+   const n=144,positions:number[]=[],indices:number[]=[];
+   const ridge=(a:number)=> 12+6*Math.sin(a*5+layer*2)+4*Math.sin(a*11+1.7)+3*Math.sin(a*23+layer)+2*Math.sin(a*41);
+   for(let i=0;i<=n;i++){const a=i/n*Math.PI*2,r=221+layer*26;
+     positions.push(Math.cos(a)*(r-12),-3,Math.sin(a)*(r-12),Math.cos(a)*r,ridge(a)+layer*7,Math.sin(a)*r,Math.cos(a)*(r+16),-3,Math.sin(a)*(r+16));
+     if(i<n){const k=i*3;indices.push(k,k+3,k+1,k+1,k+3,k+4,k+1,k+4,k+2,k+2,k+4,k+5);}
+   }
+   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setIndex(indices);geo.computeVertexNormals();
+   const mat=new THREE.MeshStandardMaterial({color:layer?0x718392:0x4c6570,roughness:1,side:THREE.DoubleSide});hills.add(new THREE.Mesh(geo,mat));
+ }
+ // A few warm architectural lights; bounded count, no additional shadow passes.
+ const practicalLights:THREE.PointLight[]=[];
+ for(const [x,z] of [[-8,8],[8,8],[0,-9]]){
+   const lamp=new THREE.PointLight(0xffd2a0,0,13,2);lamp.position.set(x,3.8,z);root.add(lamp);practicalLights.push(lamp);
  }
  let lastQuality:Quality|undefined,lastMode:Mode|undefined;
  function update(t:number,mode:Mode,quality:Quality,software:boolean){
   if(quality!==lastQuality){const detailed=!software&&quality!=='low';limbs.visible=detailed;bloom.visible=detailed;hills.visible=detailed;foliage.castShadow=detailed;hedge.castShadow=detailed;trees.castShadow=detailed;lastQuality=quality;}
   if(mode!==lastMode){waterMat.color.setHex(mode==='day'?0x477d8d:mode==='dusk'?0x40566d:0x25495c);lastMode=mode;}
+  waterNormals.offset.set(t*.009,t*.006);
+  for(const lamp of practicalLights)lamp.intensity=!software&&quality!=='low'?(mode==='day'?0:mode==='dusk'?18:32):0;
   for(const r of ripples){r.visible=quality!=='low'&&!software;const phase=t*.8+Number(r.userData.phase);r.scale.setScalar(1+.12*Math.sin(phase));(r.material as THREE.MeshBasicMaterial).opacity=.11+.09*Math.sin(phase);}
  }
  return {update,obstacles};
