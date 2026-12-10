@@ -220,7 +220,7 @@ function buildCompositeDistrictBuilding(
     animatedRing = crest;
   } else {
     // Architectural Skyscraper & District Pavilion with 3-scale silhouette
-    const height = district.id === 'hq' ? 17 : district.id === 'capital' ? 19 : 14.5;
+    const height = district.id === 'hq' ? 108 : district.id === 'capital' ? 19 : 14.5;
     const body = new THREE.Mesh(new THREE.BoxGeometry(8.2, height, 7.4), obsidianMat);
     body.position.y = 0.9 + height / 2;
     body.castShadow = true;
@@ -312,7 +312,7 @@ export default function GenesisCityCanvas({
   const [cabPref,setCabPref]=useState<boolean|null>(null), [muted,setMuted]=useState(false), [volume,setVolume]=useState(0.5), [weather,setWeather]=useState(0);
   const [mix,setMix]=useState<{ambience:number;traffic:number;train:number;crowd:number}>({...AUDIO_MIX});
   const [soundSettings,setSoundSettings]=useState(false);
-  const [announcements,setAnnouncements]=useState(false);
+  const [announcements,setAnnouncements]=useState(true);
   const [rideHud,setRideHud]=useState({speed:0,status:'In transit',door:'Doors closed'});
   const cabLook=useRef({yaw:0,pitch:0});
   const options=useRef({cab:false,muted,volume,weather,mix,announcements});
@@ -590,7 +590,7 @@ export default function GenesisCityCanvas({
 
     const cinematic = createCinematicEnvironment(scene);
     const street = createStreetLife(scene, isSoftwareGl ? undefined : renderer);
-    const existingObstacles = [...CITY_DISTRICTS.map(d=>({x:d.position[0],z:d.position[2],radius:d.footprintRadius,height:d.id==='flare'?28:26})),...street.obstacles];
+    const existingObstacles = [...CITY_DISTRICTS.map(d=>({x:d.position[0],z:d.position[2],radius:d.footprintRadius,height:d.id==='hq'?114:d.id==='flare'?28:26})),...street.obstacles];
     const realistic = createRealisticEnvironment(scene,existingObstacles, isSoftwareGl ? undefined : renderer);
     const railway = createSkytrain(scene);
     const blocks = createCityBlocks(scene, isSoftwareGl ? undefined : renderer);
@@ -1280,7 +1280,7 @@ export default function GenesisCityCanvas({
             <label className="flex items-center justify-between gap-2">Master<input aria-label="Sound volume" type="range" min={0} max={1} step={.05} value={volume} onChange={e=>setVolume(Number(e.target.value))}/></label>
             {(['ambience','traffic','train','crowd'] as const).map(band=><label key={band} className="flex items-center justify-between gap-2 capitalize">{band==='crowd'?'Footsteps':band}<input aria-label={band==='crowd'?'Footsteps volume':band+' volume'} type="range" min={0} max={1} step={.05} value={mix[band]} onChange={e=>setMix(v=>({...v,[band]:Number(e.target.value)}))}/></label>)}
             <label className="flex items-center gap-2"><input type="checkbox" checked={announcements} onChange={e=>setAnnouncements(e.target.checked)}/> Spoken arrival announcements</label>
-            <button type="button" className="text-sky-300" onClick={()=>{setVolume(.5);setMix({...AUDIO_MIX});setAnnouncements(false);}}>Restore quiet mix</button>
+            <button type="button" className="text-sky-300" onClick={()=>{setVolume(.5);setMix({...AUDIO_MIX});setAnnouncements(true);}}>Restore quiet mix</button>
           </div>}
         </div>
         {riding && <div className="rounded-xl border border-cyan-300/50 bg-slate-950/95 p-3 space-y-2"><p className="text-sm">Next station · {stops[ride.current ?? 0].name}</p><p className="text-xs text-cyan-100">{rideHud.status} · {rideHud.door} · {rideHud.speed} km/h</p><div className="flex gap-4 text-xs"><button type="button" onClick={() => { cabLook.current.yaw = 0; cabLook.current.pitch = 0; setCabPref(!cabActive); }}>{cabActive ? 'Chase camera' : 'Cab view'}</button><button type="button" onClick={() => { skip.current = true; }}>Skip ride</button></div><p className="text-[11px] text-slate-300">Drag to look around the carriage. The view button in the top bar switches first and third person as well.</p></div>}
