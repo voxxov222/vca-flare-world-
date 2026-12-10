@@ -1,3 +1,4 @@
+import CorporateControl from './components/CorporateControl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { MapPin, X } from 'lucide-react';
@@ -770,6 +771,9 @@ export default function App() {
                   />
                 )}
 
+                {activeDistrict === 'hq' && (
+                  <CorporateControl agents={workspace.aiAgents} onSaveTask={task=>setWorkspace(prev=>({...prev,agentTasks:[task,...prev.agentTasks].slice(0,50)}))}/>
+                )}
                 {activeDistrict === 'hq' && (
                   <HeadquartersWorkspace
                     agents={workspace.aiAgents}
