@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import TouchNavigation from './TouchNavigation';
+import { useState } from 'react';
 import {
   Building2,
   Compass,
@@ -70,26 +71,14 @@ interface GenesisHudProps {
   onSignIn: () => void;
   onSignOut: () => void;
   onSelectDistrict: (id: DistrictId, shouldTeleport?: boolean) => void;
+  onEnterNearby:(id:DistrictId)=>void;
   onDismissOnboarding: (targetDistrict?: DistrictId) => void;
   onToggleCommandTerminal: (open: boolean) => void;
   onTouchInput: (moveX: number, moveZ: number, jump?: boolean) => void;
+  onTouchLook:(dx:number,dy:number)=>void;
+  onTouchJump:()=>void;
+  onTouchInteract:()=>void;
   onRestartOnboarding: () => void;
-}
-
-function WalkStick({move}:{move:(x:number,z:number)=>void}) {
-  const [stick,setStick]=useState([0,0]);
-  const finger=useRef<number|null>(null);
-  const callback=useRef(move);callback.current=move;
-  function release(){finger.current=null;setStick([0,0]);callback.current(0,0);}
-  useEffect(()=>{window.addEventListener('blur',release);return()=>{window.removeEventListener('blur',release);callback.current(0,0)}},[]);
-  function update(e:React.PointerEvent<HTMLDivElement>){if(e.pointerId!==finger.current)return;
-    const r=e.currentTarget.getBoundingClientRect(),x=(e.clientX-r.left-r.width/2)/32,y=(e.clientY-r.top-r.height/2)/32;
-    const scale=Math.max(1,Math.hypot(x,y));setStick([x/scale,y/scale]);move(x/scale,-y/scale);}
-  return <div aria-label="Touch joystick" className="relative h-24 w-24 touch-none rounded-full border border-white/30 bg-slate-950/75 pointer-events-auto"
-    onPointerDown={e=>{if(finger.current!==null)return;finger.current=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId);update(e)}}
-    onPointerMove={update} onPointerUp={e=>{if(finger.current===e.pointerId)release()}} onPointerCancel={e=>{if(finger.current===e.pointerId)release()}} onLostPointerCapture={e=>{if(finger.current===e.pointerId)release()}}>
-    <span className="absolute left-1/2 top-1/2 h-9 w-9 rounded-full border border-cyan-200/70 bg-cyan-800" style={{transform:'translate(-50%,-50%) translate('+stick[0]*30+'px,'+stick[1]*30+'px)'}}/>
-  </div>;
 }
 
 export default function GenesisHud({
@@ -117,9 +106,11 @@ export default function GenesisHud({
   onSignIn,
   onSignOut,
   onSelectDistrict,
+  onEnterNearby,
   onDismissOnboarding,
   onToggleCommandTerminal,
   onTouchInput,
+  onTouchLook,onTouchJump,onTouchInteract,
   playerPos,
   onRestartOnboarding,
 }: GenesisHudProps) {
@@ -307,23 +298,16 @@ export default function GenesisHud({
 
       {/* BOTTOM PERIMETER: Proximity Prompt + Collapsible District Dock + Mobile Touch Controls */}
       <div className="flex flex-col items-center gap-2.5">
-        {/* Mobile Touch Controls on narrow viewports */}
-        <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-3 z-30 flex items-end gap-2 pointer-events-none">
-          <div className="text-center"><WalkStick move={onTouchInput}/><output aria-label="Player coordinates" className="text-[10px] text-white bg-slate-950/80 rounded px-1">{playerPos.x.toFixed(1)}, {playerPos.z.toFixed(1)}</output></div>
-          <button
-            type="button"
-            onClick={() => onTouchInput(0, 0, true)}
-            className="pointer-events-auto px-4 py-3 rounded-xl bg-blue-600/95 text-white text-xs font-bold border border-sky-400/50"
-          >
-            Jump
-          </button>
+        <div className="w-full pointer-events-none">
+          <output aria-label="Player coordinates" className="mb-1 inline-block text-[10px] text-white bg-slate-950/80 rounded px-1">{playerPos.x.toFixed(1)}, {playerPos.z.toFixed(1)}</output>
+          <TouchNavigation disabled={isPaused||showOnboarding||showCommandTerminal} onMove={(x,z)=>onTouchInput(x,z)} onLook={onTouchLook} onJump={()=>onTouchJump()} onInteract={onTouchInteract}/>
         </div>
 
         {/* Contextual Proximity Prompt */}
         {nearDistrict && (
           <button
             type="button"
-            onClick={() => onSelectDistrict(nearDistrict.id, false)}
+            onClick={() => onEnterNearby(nearDistrict.id)}
             className="pointer-events-auto flex items-center gap-3 px-4 py-2.5 rounded-xl bg-[#0b101c]/95 border border-sky-400/70 shadow-xl hover:bg-blue-950/90 transition-colors"
           >
             <Building2 className="w-4 h-4 text-sky-400 shrink-0" />

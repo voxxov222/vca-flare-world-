@@ -21,6 +21,7 @@ import { createRealisticEnvironment } from './realisticEnvironment';
 import { CITY_DISTRICTS, type CityDistrictMeta } from './districts';
 import type { DistrictId, AIAgentWorker, AgentTask } from '../domain/types';
 import { createLivingCitizens } from './livingCitizens';
+import { createHumanAvatar, DEFAULT_HUMAN, type HumanAppearance } from './humanAvatar';
 import { createAgentWorkstations } from './agentWorkstations';
 
 export interface SpatialPeer {
@@ -51,10 +52,12 @@ export interface GenesisCityCanvasProps {
   agentTasks: AgentTask[];
   onSelectAgent: (id: string) => void;
   avatarAccent: string;
+  avatarAppearance?: HumanAppearance;
+  suspended?:boolean;
   avatarSuit?: string;
   avatarArmor?: string;
   avatarHelmet?: 'standard'|'pilot'|'executive';
-  touchInputRef: React.MutableRefObject<{ moveX: number; moveZ: number; jump: boolean }>;
+  touchInputRef: React.MutableRefObject<{ moveX: number; moveZ: number; jump: boolean; lookX:number;lookY:number;interact:boolean }>;
 }
 
 const _vec3A = new THREE.Vector3();
@@ -110,78 +113,10 @@ function createContactShadowTexture(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(canvas);
 }
 
-function buildCompositeAvatar(accentHex: number, shadowTex: THREE.CanvasTexture) {
-  const group = new THREE.Group();
-
-  const obsidianMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.86, metalness: 0.08 });
-  const armorMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.42, metalness: 0.62 });
-  const accentMat = new THREE.MeshStandardMaterial({
-    color: accentHex,
-    emissive: accentHex,
-    emissiveIntensity: 0.22,
-    roughness: 0.35,
-    metalness: 0.25,
-  });
-
-  // Contact shadow disc
-  const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.65, 20),
-    new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, opacity: 0.55, depthWrite: false }),
-  );
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.02;
-  group.add(shadow);
-
-  // Left & Right Legs (pivoted at hip)
-  const legGeo = new THREE.CapsuleGeometry(0.11, 0.52, 4, 8);
-  const leftLeg = new THREE.Mesh(legGeo, obsidianMat);
-  leftLeg.position.set(-0.18, 0.42, 0);
-  leftLeg.castShadow = true;
-  const rightLeg = new THREE.Mesh(legGeo, obsidianMat);
-  rightLeg.position.set(0.18, 0.42, 0);
-  rightLeg.castShadow = true;
-  group.add(leftLeg, rightLeg);
-
-  // Torso Jacket
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.23, 0.74, 8), obsidianMat);
-  torso.position.y = 1.1;
-  torso.castShadow = true;
-  group.add(torso);
-
-  // Metallic Shoulder Pauldron & Chest Trim
-  const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.22, 0.34), armorMat);
-  chestPlate.position.y = 1.32;
-  chestPlate.castShadow = true;
-  group.add(chestPlate);
-
-  // Glowing Spine/Chest Beacon
-  const coreLight = new THREE.Mesh(new THREE.OctahedronGeometry(0.1, 0), accentMat);
-  coreLight.position.set(0, 1.24, -0.19);
-  group.add(coreLight);
-
-  // Head & Visor
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 12), armorMat);
-  head.position.y = 1.72;
-  head.castShadow = true;
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.1, 0.16), accentMat);
-  visor.position.set(0, 1.74, -0.15);
-  group.add(head, visor);
-  const satchel = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 0.08), accentMat);
-  satchel.position.set(0.22, 1.05, 0.12);
-  group.add(satchel);
-
-  // Articulated arms, boots and customizable helmet geometry.
-  const arms: THREE.Group[] = [];
-  for (const side of [-1,1]) {
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(.10,.48,4,8),obsidianMat);
-    const pivot = new THREE.Group(); pivot.position.set(side*.35,1.32,0);
-    arm.position.set(0,-.30,0); arm.rotation.z=side*.12;pivot.add(arm);
-    const cuff = new THREE.Mesh(new THREE.BoxGeometry(.21,.17,.23),armorMat);
-    cuff.position.set(side*.04,-.56,0);pivot.add(cuff);group.add(pivot);arms.push(pivot);
-    const boot=new THREE.Mesh(new THREE.BoxGeometry(.23,.16,.35),obsidianMat);
-    boot.position.set(side*.18,.10,-.06);group.add(boot);
-  }
-  return { group, leftLeg, rightLeg, torso, coreLight, obsidianMat, armorMat, accentMat, head, visor, arms };
+function buildCompositeAvatar(accentHex:number,shadowTex:THREE.CanvasTexture){
+  const tones=['#e1b696','#a66f51','#704a35','#c38d6c','#ebc6a8'];
+  const hair=['#362c24','#201d1b','#6d4c31','#5c4c40'];
+  return createHumanAvatar(accentHex,shadowTex,{...DEFAULT_HUMAN,skin:tones[accentHex%tones.length],hair:hair[accentHex%hair.length],hairStyle:accentHex%3===0?'long':'short'});
 }
 
 function buildCompositeDistrictBuilding(
@@ -359,6 +294,8 @@ export default function GenesisCityCanvas({
   agentTasks,
   onSelectAgent,
   avatarAccent,
+  avatarAppearance,
+  suspended,
   avatarSuit,
   avatarArmor,
   avatarHelmet,
@@ -407,6 +344,8 @@ export default function GenesisCityCanvas({
   agentTasks,
     onSelectAgent,
     avatarAccent,
+  avatarAppearance,
+  suspended,
   avatarSuit,
   avatarArmor,
   avatarHelmet,
@@ -426,6 +365,8 @@ export default function GenesisCityCanvas({
   agentTasks,
     onSelectAgent,
     avatarAccent,
+  avatarAppearance,
+  suspended,
   avatarSuit,
   avatarArmor,
   avatarHelmet,
@@ -691,7 +632,7 @@ export default function GenesisCityCanvas({
     faceGeo.scale(.213,.234,.235);
     // SphereGeometry's visible arc faces +Z; normalized patch UVs cover the portrait.
     faceGeo.computeVertexNormals();
-    const face=new THREE.Mesh(faceGeo,faceMat);face.rotation.y=Math.PI;face.position.set(0,1.72,-.017);face.visible=false;player.group.add(face);
+    const face=new THREE.Mesh(faceGeo,faceMat);face.rotation.y=Math.PI;face.scale.set(0.5,0.48,0.45);face.position.set(0,0.02,-0.095);face.visible=false;player.head.add(face);
     player.group.position.set(0, 0, 14);
     scene.add(player.group);
 
@@ -710,6 +651,7 @@ export default function GenesisCityCanvas({
     let previousMode: string|undefined, previousPerspective: string|undefined;
     let gamepadJump=false;
     let isDragging = false;
+    let lookFinger=-1;
     let dragMoved = false;
     let lastMouseX = 0;
     let lastMouseY = 0;
@@ -746,14 +688,14 @@ export default function GenesisCityCanvas({
 
     const clearInputs = () => {
       keys.clear();
-      isDragging = false;
+      isDragging = false;lookFinger=-1;
+      touchInputRef.current.lookX=touchInputRef.current.lookY=0;touchInputRef.current.interact=false;
       jumpQueued=false;
       velocityX=velocityZ=0;
       touchInputRef.current.moveX=touchInputRef.current.moveZ=0;
       touchInputRef.current.jump=false;
     };
 
-    let lookFinger=-1;
     renderer.domElement.style.touchAction='none';
     const cancelLook=(e:PointerEvent)=>{if(e.pointerId===lookFinger){isDragging=false;lookFinger=-1;}};
     const onPointerDown = (e: PointerEvent) => {
@@ -795,6 +737,7 @@ export default function GenesisCityCanvas({
     const onPointerUp = (e: PointerEvent) => {
       if (e.pointerId!==lookFinger || !isDragging) return;
       isDragging = false;
+      lookFinger=-1;
       if (dragMoved || propsRef.current.gameState !== 'playing') return;
 
       const rect = renderer.domElement.getBoundingClientRect();
@@ -890,6 +833,7 @@ export default function GenesisCityCanvas({
 
     function tick() {
       if (disposed) return;
+      if(propsRef.current.suspended){lastTimeMs=performance.now();clearInputs();sound.current?.sync({enabled:false,volume:0,trainSpeed:0,dt:.16});frameId=window.setTimeout(tick,160);return;}
       const nowMs = performance.now();
       const rawDt = Math.max(0.001, (nowMs - lastTimeMs) / 1000);
       lastTimeMs = nowMs;
@@ -943,23 +887,32 @@ export default function GenesisCityCanvas({
       citizens.sync(propsRef.current.agents,elapsed,mode==='paused'?0:dt,lightingMode,quality,player.group.position);
       sound.current?.nearCrowd(!!citizens.nearest(player.group.position, 8));
 
+      if(mode==='playing' && ride.current===null){
+        yaw-=touchInputRef.current.lookX*.006;
+        pitch=THREE.MathUtils.clamp(pitch+touchInputRef.current.lookY*.004,-.15,.85);
+        if(touchInputRef.current.interact){const agent=citizens.nearest(player.group.position);if(agent)propsRef.current.onSelectAgent(agent);else if(lastNearestId)propsRef.current.onSelectDistrict(lastNearestId);}
+      }
+      touchInputRef.current.lookX=touchInputRef.current.lookY=0;touchInputRef.current.interact=false;
       const look=propsRef.current;
       const image=portraitRef.current;
       if(image!==photoKey){
-        photoKey=image;face.visible=false;player.visor.visible=true;faceMat.map?.dispose();faceMat.map=null;
+        photoKey=image;face.visible=false;faceMat.map?.dispose();faceMat.map=null;
+        player.visor.visible=(look.avatarAppearance||DEFAULT_HUMAN).outfit==='armor';
         if(image.startsWith('data:image/jpeg;base64,'))new THREE.TextureLoader().load(image,texture=>{
           if(disposed||photoKey!==image){texture.dispose();return;}
           texture.colorSpace=THREE.SRGBColorSpace;faceMat.map=texture;faceMat.needsUpdate=true;
           face.visible=true;player.visor.visible=false;
         });
       }
-      const nextCharacterKey=[look.avatarAccent,look.avatarSuit,look.avatarArmor,look.avatarHelmet].join('|');
+      const nextCharacterKey=JSON.stringify([look.avatarAccent,look.avatarSuit,look.avatarArmor,look.avatarHelmet,look.avatarAppearance]);
       if(nextCharacterKey!==characterKey){
-        player.accentMat.color.set(look.avatarAccent);player.accentMat.emissive.set(look.avatarAccent);
+        player.applyAppearance(look.avatarAppearance||DEFAULT_HUMAN);
+        player.accentMat.color.set(look.avatarAccent);player.accentMat.emissive.set(look.avatarAccent);player.accentMat.emissiveIntensity=.08;
         player.obsidianMat.color.set(look.avatarSuit||'#0f172a');player.armorMat.color.set(look.avatarArmor||'#cbd5e1');
         const style=look.avatarHelmet||'standard';
-        player.head.scale.set(style==='pilot'?1.2:1,style==='executive'?1.16:1,style==='pilot'?1.15:1);
-        player.visor.scale.set(style==='pilot'?1.3:style==='executive'?.75:1,style==='pilot'?1.6:style==='executive'?.6:1,1);
+        player.helmet.scale.set(style==='pilot'?.15:.136,style==='executive'?.18:.163,.127);
+        player.visor.scale.set(style==='pilot'?.12:.108,style==='pilot'?.06:style==='executive'?.028:.044,.025);
+        if(face.visible) player.visor.visible=false;
         characterKey=nextCharacterKey;
       }
 
@@ -1168,9 +1121,7 @@ export default function GenesisCityCanvas({
         sound.current?.footsteps(moved,isGrounded);
         stride=THREE.MathUtils.damp(stride,isGrounded?Math.min(1,moved/Math.max(dt,.001)/6):0,12,dt);
         const swing=Math.sin(walkDist*2.9)*.55*stride;
-        player.leftLeg.rotation.x=swing;player.rightLeg.rotation.x=-swing;
-        player.arms[0].rotation.x=-swing*.8;player.arms[1].rotation.x=swing*.8;
-        player.torso.rotation.z=Math.sin(walkDist*2.9)*.035*stride;
+        player.animate(swing,stride,elapsed);
 
         // Proximity district check
         let nearest: CityDistrictMeta | null = null;
@@ -1320,7 +1271,7 @@ export default function GenesisCityCanvas({
 
   return (
     <>
-      <div ref={mountRef} data-testid="genesis-city-canvas" className="fixed inset-0 w-full h-full bg-[#070b14]" />
+      <div ref={mountRef} data-testid="genesis-city-canvas" className="fixed inset-0 w-full h-full bg-[#070b14] touch-none" />
       {benchOn.current && <pre id="vca-bench" style={{ position: 'absolute', left: -9999, width: 1, height: 1, overflow: 'hidden' }} />}
       {gameState === 'playing' && <div className="fixed left-3 top-[22%] z-40 max-w-[min(22rem,92vw)] text-white">
         <div className="mb-2 rounded-lg border border-slate-700 bg-slate-950/90 px-3 py-2 text-xs">
