@@ -369,19 +369,22 @@ export default function GenesisCityCanvas({
   const [bearing, setBearing] = useState(0);
   const position=useRef({x:0,z:14});
   const skip=useRef(false);
-  const [cabPref,setCabPref]=useState<boolean|null>(null), [muted,setMuted]=useState(false), [volume,setVolume]=useState(0.55), [weather,setWeather]=useState(0);
-  const [mix,setMix]=useState({...AUDIO_MIX});
+  const [cabPref,setCabPref]=useState<boolean|null>(null), [muted,setMuted]=useState(false), [volume,setVolume]=useState(0.5), [weather,setWeather]=useState(0);
+  const [mix,setMix]=useState<{ambience:number;traffic:number;train:number;crowd:number}>({...AUDIO_MIX});
+  const [soundSettings,setSoundSettings]=useState(false);
+  const [announcements,setAnnouncements]=useState(false);
   const [rideHud,setRideHud]=useState({speed:0,status:'In transit',door:'Doors closed'});
   const cabLook=useRef({yaw:0,pitch:0});
-  const options=useRef({cab:false,muted,volume,weather,mix});
+  const options=useRef({cab:false,muted,volume,weather,mix,announcements});
   const cabActive=cameraPerspective==='first'?cabPref!==false:cabPref===true;
-  options.current={cab:cabActive,muted,volume,weather,mix};
+  options.current={cab:cabActive,muted,volume,weather,mix,announcements};
   const sound=useRef<ReturnType<typeof createCityAudio>|null>(null);
   const benchOn=useRef(typeof window!=='undefined' && new URLSearchParams(window.location.search).get('bench')==='1');
   useEffect(()=>{
     const enable=()=>{if(options.current.muted)return;try{sound.current?.resume()}catch{}};
     window.addEventListener('pointerdown',enable);
-    return()=>{window.removeEventListener('pointerdown',enable);};
+    window.addEventListener('keydown',enable);
+    return()=>{window.removeEventListener('pointerdown',enable);window.removeEventListener('keydown',enable);};
   },[]);
   const portraitRef=useRef(portrait);portraitRef.current=portrait;
   const [category,setCategory]=useState('');
@@ -913,6 +916,11 @@ export default function GenesisCityCanvas({
         enabled: !options.current.muted && mode === 'playing' && !document.hidden,
         volume: options.current.volume,
         trainSpeed: ride.current !== null ? railway.speed : 0,
+        riding: ride.current!==null,
+        cab: options.current.cab,
+        night: lightingMode==='night',
+        rain: options.current.weather===1,
+        announcements: options.current.announcements,
         dt,
         ambience: options.current.mix.ambience,
         traffic: options.current.mix.traffic,
@@ -1149,6 +1157,7 @@ export default function GenesisCityCanvas({
         // Substep vertical motion to remain stable on slower GPUs.
         const substeps=Math.max(1,Math.ceil(dt/.016));
         for(let i=0;i<substeps;i++){const step=dt/substeps;playerVy-=20*step;player.group.position.y+=playerVy*step;if(player.group.position.y<=0){player.group.position.y=0;playerVy=0;isGrounded=true;}}
+        sound.current?.footsteps(moved,isGrounded);
         stride=THREE.MathUtils.damp(stride,isGrounded?Math.min(1,moved/Math.max(dt,.001)/6):0,12,dt);
         const swing=Math.sin(walkDist*2.9)*.55*stride;
         player.leftLeg.rotation.x=swing;player.rightLeg.rotation.x=-swing;
@@ -1305,14 +1314,14 @@ export default function GenesisCityCanvas({
       <div ref={mountRef} data-testid="genesis-city-canvas" className="fixed inset-0 w-full h-full bg-[#070b14]" />
       {benchOn.current && <pre id="vca-bench" style={{ position: 'absolute', left: -9999, width: 1, height: 1, overflow: 'hidden' }} />}
       {gameState === 'playing' && <div className="fixed left-3 top-[22%] z-40 max-w-[min(22rem,92vw)] text-white">
-        <div className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-slate-700 bg-slate-950/90 px-3 py-2 text-xs">
-          <label className="flex items-center gap-2">Volume
-            <input aria-label="Sound volume" type="range" min={0} max={1} step={0.05} value={volume} onChange={(e) => setVolume(Number(e.target.value))} />
-          </label>
-          {(['ambience','traffic','train','crowd'] as const).map((band) => <label key={band} className="flex items-center gap-1 capitalize">{band}
-            <input aria-label={`${band} volume`} type="range" min={0} max={1} step={0.05} value={mix[band]} onChange={(e) => setMix((current) => ({...current, [band]: Number(e.target.value)}))} />
-          </label>)}
-          <button type="button" aria-pressed={muted} onClick={() => { if (!muted && 'speechSynthesis' in window) window.speechSynthesis.cancel(); setMuted(!muted); }}>{muted ? 'Unmute' : 'Mute'}</button>
+        <div className="mb-2 rounded-lg border border-slate-700 bg-slate-950/90 px-3 py-2 text-xs">
+          <div className="flex flex-wrap items-center gap-3"><button type="button" aria-expanded={soundSettings} onClick={()=>setSoundSettings(v=>!v)}>Sound {soundSettings?'▴':'▾'}</button><button type="button" aria-pressed={muted} onClick={()=>{if(!muted&&'speechSynthesis' in window)window.speechSynthesis.cancel();setMuted(!muted);}}>{muted?'Unmute':'Mute'}</button></div>
+          {soundSettings&&<div className="mt-2 space-y-2">
+            <label className="flex items-center justify-between gap-2">Master<input aria-label="Sound volume" type="range" min={0} max={1} step={.05} value={volume} onChange={e=>setVolume(Number(e.target.value))}/></label>
+            {(['ambience','traffic','train','crowd'] as const).map(band=><label key={band} className="flex items-center justify-between gap-2 capitalize">{band==='crowd'?'Footsteps':band}<input aria-label={band==='crowd'?'Footsteps volume':band+' volume'} type="range" min={0} max={1} step={.05} value={mix[band]} onChange={e=>setMix(v=>({...v,[band]:Number(e.target.value)}))}/></label>)}
+            <label className="flex items-center gap-2"><input type="checkbox" checked={announcements} onChange={e=>setAnnouncements(e.target.checked)}/> Spoken arrival announcements</label>
+            <button type="button" className="text-sky-300" onClick={()=>{setVolume(.5);setMix({...AUDIO_MIX});setAnnouncements(false);}}>Restore quiet mix</button>
+          </div>}
         </div>
         {riding && <div className="rounded-xl border border-cyan-300/50 bg-slate-950/95 p-3 space-y-2"><p className="text-sm">Next station · {stops[ride.current ?? 0].name}</p><p className="text-xs text-cyan-100">{rideHud.status} · {rideHud.door} · {rideHud.speed} km/h</p><div className="flex gap-4 text-xs"><button type="button" onClick={() => { cabLook.current.yaw = 0; cabLook.current.pitch = 0; setCabPref(!cabActive); }}>{cabActive ? 'Chase camera' : 'Cab view'}</button><button type="button" onClick={() => { skip.current = true; }}>Skip ride</button></div><p className="text-[11px] text-slate-300">Drag to look around the carriage. The view button in the top bar switches first and third person as well.</p></div>}
         {!riding && !mapOpen && <button disabled={riding} className="rounded-lg bg-slate-950/95 px-3 py-2 text-sm border border-cyan-400/60" onClick={() => setMapOpen(true)}>
