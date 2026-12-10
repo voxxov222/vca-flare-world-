@@ -67,9 +67,7 @@ Kenney audio is CC0. Pack pages:
 | `audio/bed-city.ogg` | OpenGameArt “City at Night”, tcarisland, CC-BY 4.0: https://opengameart.org/content/city-at-night | Quiet city bed. Credit tcarisland. |
 | `audio/bed-traffic.ogg` | OpenGameArt “Metro City”, tcarisland, CC-BY 4.0: https://opengameart.org/content/metro-city | Distant traffic. Credit tcarisland. |
 
-Wind, distant traffic, the city bed, nearby chatter, and the hello you hear when you speak to a citizen are short excerpts of the recordings above. They are played quietly and duck further while a station announcement is speaking. Station names are still spoken with the browser’s built-in `speechSynthesis` voice. No paid voice service is used.
-
-Sound starts after the first click or tap, which is what browsers require. Volume and mute are on the left side of the city view and again inside the world map.
+Current quiet soundscape: the bundled audio inventory above is retained for attribution, but the mixer no longer plays the sci-fi engine, computer hum, metal impacts, bell, crowd shouting or canned greeting. It uses filtered, crossfaded wind and city recordings, one distant traffic source, concrete footstep samples triggered by actual grounded movement, and quiet door cues. Train rolling ambience is a filtered version of the existing Metro City recording (not a dedicated train recording). No generated noise replaces missing recordings. The speech synthesis arrival announcement is opt-in and follows the train/master volume. Sound starts after a click, tap or key press; the collapsible Sound panel exposes master, ambience, traffic, train and footsteps controls.
 
 ## What was considered and not added
 
