@@ -82,7 +82,7 @@ export function createCityAudio(camera:THREE.Camera,train:THREE.Object3D,scene:T
    sync(input:CityAudioSync){
      const wasEnabled=enabled,wasAnnouncing=announcements,wasRiding=riding;
      enabled=input.enabled&&input.volume>.001;volume=clampGain(input.volume);riding=!!input.riding;announcements=!!input.announcements;
-     if((wasEnabled&&!enabled)||(wasAnnouncing&&!announcements)||(wasRiding&&!riding)){cancelSpeech();for(const id of timers)window.clearTimeout(id);timers.clear();}
+     if((wasEnabled&&!enabled)||(wasAnnouncing&&!announcements)){cancelSpeech();for(const id of timers)window.clearTimeout(id);timers.clear();}
      for(const key of ['ambience','traffic','train','crowd'] as const){const value=input[key];if(value!==undefined)mix[key]=clampGain(value);}
      master();
      const gain=soundTargets({enabled,volume,speed:input.trainSpeed,riding,cab:!!input.cab,night:!!input.night,rain:!!input.rain,duck,ambience:mix.ambience,traffic:mix.traffic,train:mix.train});
@@ -104,9 +104,9 @@ export function createCityAudio(camera:THREE.Camera,train:THREE.Object3D,scene:T
    nearCrowd(_active:boolean){/* Deliberately silent: no looping shouting or fake crowd footsteps. */},
    greet(){/* No repeated canned greeting. Keep conversations in the agent interface. */},
    announce(kind:'approach'|'arrive',name:string){
-     if(kind!=='arrive'||!enabled||!running||!riding||!announcements||mix.train<=0||!('speechSynthesis' in window))return;
+     if(!enabled||!announcements||mix.train<=0||!('speechSynthesis' in window))return;
      cancelSpeech();const epoch=++speechEpoch;duck=.45;
-     const msg=new SpeechSynthesisUtterance('Arriving at '+name+'.');msg.volume=clampGain(volume*mix.train*.55);msg.rate=.94;msg.pitch=1;
+     const msg=new SpeechSynthesisUtterance((kind==='arrive'?'Now arriving at ':'Next stop, ')+name+'.');msg.volume=clampGain(volume*(.45+.55*mix.train));msg.rate=.93;msg.pitch=1;const voices=window.speechSynthesis.getVoices();const natural=voices.find(v=>/^en[-_]/i.test(v.lang)&&/natural|neural|enhanced|premium/i.test(v.name));if(natural)msg.voice=natural;msg.lang='en-US';
      const release=()=>{if(epoch===speechEpoch)duck=1;};msg.onend=release;msg.onerror=release;later(release,6000);window.speechSynthesis.speak(msg);
    },
    doors(open:boolean){if(riding)play(open?doorOpen:doorClose,.065*mix.train);},
