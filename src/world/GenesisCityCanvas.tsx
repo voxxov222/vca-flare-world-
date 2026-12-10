@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { createCityAudio } from './cityAudio';
+import { AUDIO_MIX, createCityAudio } from './cityAudio';
 import { TransitGlobe } from './TransitGlobe';
-import { createSkytrain, station, stops, pavilionHeading, districtNames, districtOf } from './skytrain';
+import { createSkytrain, station, stops, districtNames, districtOf } from './skytrain';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -372,12 +372,13 @@ export default function GenesisCityCanvas({
   const [bearing, setBearing] = useState(0);
   const position=useRef({x:0,z:14});
   const skip=useRef(false);
-  const [cabPref,setCabPref]=useState<boolean|null>(null), [muted,setMuted]=useState(false), [volume,setVolume]=useState(0.7), [weather,setWeather]=useState(0);
+  const [cabPref,setCabPref]=useState<boolean|null>(null), [muted,setMuted]=useState(false), [volume,setVolume]=useState(0.55), [weather,setWeather]=useState(0);
+  const [mix,setMix]=useState({...AUDIO_MIX});
   const [rideHud,setRideHud]=useState({speed:0,status:'In transit',door:'Doors closed'});
   const cabLook=useRef({yaw:0,pitch:0});
-  const options=useRef({cab:false,muted,volume,weather});
+  const options=useRef({cab:false,muted,volume,weather,mix});
   const cabActive=cameraPerspective==='first'?cabPref!==false:cabPref===true;
-  options.current={cab:cabActive,muted,volume,weather};
+  options.current={cab:cabActive,muted,volume,weather,mix};
   const sound=useRef<ReturnType<typeof createCityAudio>|null>(null);
   const benchOn=useRef(typeof window!=='undefined' && new URLSearchParams(window.location.search).get('bench')==='1');
   useEffect(()=>{
@@ -654,10 +655,13 @@ export default function GenesisCityCanvas({
     const coarsePointer = window.matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency || 8) <= 4;
     const scaler = createAdaptiveScaler(isSoftwareGl ? 'low' : coarsePointer ? 'medium' : 'high');
     try { sound.current = createCityAudio(camera, railway.object, scene); } catch { sound.current = null; }
-    const pavilions = stops.slice(1).map((_,i) => {
-      const p = station(i+1), a = pavilionHeading(i+1);
-      return {x:p.x+Math.sin(a)*4.6, z:p.z-Math.cos(a)*4.6, radius:3.55, height:6+(i*7%11)};
-    });
+    const seenPillars = new Set<string>();
+    const pavilions = stops.map((_, i) => station(i)).filter((p) => {
+      const key = `${p.x.toFixed(1)},${p.z.toFixed(1)}`;
+      if (seenPillars.has(key)) return false;
+      seenPillars.add(key);
+      return true;
+    }).map((p) => ({ x: p.x, z: p.z, radius: 1.15, height: 10 }));
     const obstacles = [...existingObstacles,...realistic.obstacles,...blocks.obstacles,...pavilions];
 
     // Instanced Sky Traffic Shuttles (12 flying vehicles)
@@ -728,7 +732,7 @@ export default function GenesisCityCanvas({
       keys.add(e.code);
       if (e.code === 'KeyE' && !e.repeat && propsRef.current.gameState === 'playing') {
         const agent=citizens.nearest(player.group.position);
-        if(agent)propsRef.current.onSelectAgent(agent);
+        if(agent){sound.current?.greet();propsRef.current.onSelectAgent(agent);}
         else if(lastNearestId)propsRef.current.onSelectDistrict(lastNearestId);
       }
     };
@@ -802,6 +806,7 @@ export default function GenesisCityCanvas({
           obj = obj.parent;
         }
         if(obj?.userData.agentId){
+          sound.current?.greet();
           propsRef.current.onSelectAgent(obj.userData.agentId as string);
           return;
         }
@@ -916,6 +921,10 @@ export default function GenesisCityCanvas({
         volume: options.current.volume,
         trainSpeed: ride.current !== null ? railway.speed : 0,
         dt,
+        ambience: options.current.mix.ambience,
+        traffic: options.current.mix.traffic,
+        train: options.current.mix.train,
+        crowd: options.current.mix.crowd,
       });
       realistic.update(elapsed, lightingMode, quality, isSoftwareGl);
       blocks.update(lightingMode, quality);
@@ -924,6 +933,7 @@ export default function GenesisCityCanvas({
       street.update(elapsed,quality,clickMoveTarget,camera.position,lightingMode);
       if(previousAgents!==propsRef.current.agents||previousTasks!==propsRef.current.agentTasks){workstations.sync(propsRef.current.agents,propsRef.current.agentTasks);previousAgents=propsRef.current.agents;previousTasks=propsRef.current.agentTasks;}
       citizens.sync(propsRef.current.agents,elapsed,mode==='paused'?0:dt,lightingMode,quality,player.group.position);
+      sound.current?.nearCrowd(!!citizens.nearest(player.group.position, 8));
 
       const look=propsRef.current;
       const image=portraitRef.current;
@@ -1308,6 +1318,9 @@ export default function GenesisCityCanvas({
           <label className="flex items-center gap-2">Volume
             <input aria-label="Sound volume" type="range" min={0} max={1} step={0.05} value={volume} onChange={(e) => setVolume(Number(e.target.value))} />
           </label>
+          {(['ambience','traffic','train','crowd'] as const).map((band) => <label key={band} className="flex items-center gap-1 capitalize">{band}
+            <input aria-label={`${band} volume`} type="range" min={0} max={1} step={0.05} value={mix[band]} onChange={(e) => setMix((current) => ({...current, [band]: Number(e.target.value)}))} />
+          </label>)}
           <button type="button" aria-pressed={muted} onClick={() => { if (!muted && 'speechSynthesis' in window) window.speechSynthesis.cancel(); setMuted(!muted); }}>{muted ? 'Unmute' : 'Mute'}</button>
         </div>
         {riding && <div className="rounded-xl border border-cyan-300/50 bg-slate-950/95 p-3 space-y-2"><p className="text-sm">Next station · {stops[ride.current ?? 0].name}</p><p className="text-xs text-cyan-100">{rideHud.status} · {rideHud.door} · {rideHud.speed} km/h</p><div className="flex gap-4 text-xs"><button type="button" onClick={() => { cabLook.current.yaw = 0; cabLook.current.pitch = 0; setCabPref(!cabActive); }}>{cabActive ? 'Chase camera' : 'Cab view'}</button><button type="button" onClick={() => { skip.current = true; }}>Skip ride</button></div><p className="text-[11px] text-slate-300">Drag to look around the carriage. The view button in the top bar switches first and third person as well.</p></div>}

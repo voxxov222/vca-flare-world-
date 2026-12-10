@@ -15,7 +15,7 @@ const light=(color:number)=>new THREE.MeshBasicMaterial({color});
 export function createStreetLife(scene:THREE.Scene, renderer?: THREE.WebGLRenderer){
   const root=new THREE.Group();root.name='Street furniture and urban transit';scene.add(root);
   const surfaces=renderer?installSurfaces(renderer):null;
-  const poles:Item[]=[],lamps:Item[]=[],bases:Item[]=[],benches:Item[]=[],rails:Item[]=[],deck:Item[]=[],markers:Item[]=[];
+  const poles:Item[]=[],lamps:Item[]=[],bases:Item[]=[],benches:Item[]=[],markers:Item[]=[];
   const lampSpots:{x:number;y:number;z:number}[]=[];
   // Street furniture follows boulevards; keep new raised objects outside the
   // central navigation corridors and add their footprints to collision math.
@@ -51,27 +51,7 @@ export function createStreetLife(scene:THREE.Scene, renderer?: THREE.WebGLRender
   batch(root,lamps,lampMat);batch(root,markers,light(0xffffff));
   const pool:THREE.PointLight[]=[];
   for(let i=0;i<10;i++){const point=new THREE.PointLight(0xffc98a,0,16,2);point.castShadow=false;root.add(point);pool.push(point);}
-  // Elevated ring transit sits beyond the playable boundary, with a moving train.
-  const radius=100,segments=100;
-  for(let i=0;i<segments;i++){
-    const a=i/segments*Math.PI*2,x=Math.cos(a)*radius,z=Math.sin(a)*radius;
-    deck.push({x,y:8,z,w:3.8,h:.55,d:6.45,yaw:-a});
-    for(const off of [-1.2,1.2])rails.push({x:Math.cos(a)*(radius+off),y:8.38,z:Math.sin(a)*(radius+off),w:.10,h:.10,d:6.5,yaw:-a});
-    if(i%5===0)poles.push({x,y:4,z,w:1.15,h:8,d:1.15});
-  }
-  batch(root,deck,metal(0x46586d));batch(root,rails,light(0x547a9b));
-  batch(root,poles.slice(poles.length-segments/5),metal(0x46586d));
-  const train=new THREE.Group();root.add(train);
-  const shell=metal(0xd1e3ed),glass=metal(0x152a42),strip=light(0x38bdf8);
-  for(let i=0;i<3;i++){
-    const car=new THREE.Group();car.position.z=i*3.9-3.9;train.add(car);
-    const body=new THREE.Mesh(new THREE.CapsuleGeometry(.78,2.3,6,12),shell);body.rotation.x=Math.PI/2;car.add(body);
-    for(const s of [-1,1]){
-      const win=new THREE.Mesh(new THREE.BoxGeometry(.10,.42,2.45),glass);win.position.set(s*.74,.20,0);car.add(win);
-      const led=new THREE.Mesh(new THREE.BoxGeometry(.035,.08,2.65),strip);led.position.set(s*.78,-.27,0);car.add(led);
-    }
-  }
-  // A distinctive plaza landmark made from concentric holographic rings.
+  // A distinctive plaza landmark made from concentric rings.
   const landmark=new THREE.Group();landmark.position.set(0,2.2,0);root.add(landmark);
   const ringMat=new THREE.MeshStandardMaterial({color:0xb7c3cc,metalness:.72,roughness:.28});
   for(let i=0;i<3;i++){
@@ -120,7 +100,6 @@ export function createStreetLife(scene:THREE.Scene, renderer?: THREE.WebGLRender
     obstacles.push({x,z,radius:.4,height:2.3});
   }
   function update(t:number,quality:string,target:THREE.Vector3|null,focus?:THREE.Vector3,mode?:string){
-    const a=t*.095;train.position.set(Math.cos(a)*radius,9.3,Math.sin(a)*radius);train.rotation.y=-a;
     landmark.rotation.y=t*.12;
     landmark.visible=quality!=='low';
     const lit=mode==='night'?8:mode==='dusk'?3.2:0;
