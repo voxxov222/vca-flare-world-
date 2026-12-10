@@ -1,3 +1,4 @@
+import WalletConnection from './components/WalletConnection';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { MapPin, X } from 'lucide-react';
@@ -511,6 +512,7 @@ export default function App() {
           />
         )}
 
+        {gameState !== 'title' && <div className="fixed top-14 right-4 z-[45] pointer-events-auto"><WalletConnection/></div>}
         {/* Active Gameplay Perimeter HUD */}
         {gameState !== 'title' && !interiorDistrict && (
           <GenesisHud

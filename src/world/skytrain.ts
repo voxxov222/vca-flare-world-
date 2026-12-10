@@ -138,10 +138,16 @@ export function createSkytrain(scene: THREE.Scene) {
     const a = samples[i];
     const b = samples[(i + 1) % samples.length];
     const length = Math.max(0.45, Math.hypot(b.x - a.x, b.z - a.z));
-    place(tracks, i, a, 2.15, 0.42, length, -0.28);
+    const heading=Math.atan2(b.x-a.x,b.z-a.z);
+    const middle:TrackSample={...a,x:(a.x+b.x)/2,z:(a.z+b.z)/2,heading,bank:(a.bank+b.bank)/2};
+    // Beam and rails span the actual segment instead of being centered on its start.
+    place(tracks, i, middle, 2.15, 0.42, length + .06, -0.28);
     for (const [n, side] of [-0.62, 0.62].entries()) {
-      const shifted: TrackSample = { ...a, x: a.x + Math.cos(a.heading) * side, z: a.z - Math.sin(a.heading) * side };
-      place(rails, i * 2 + n, shifted, 0.09, 0.12, length, 0.02);
+      // Offset each endpoint using its own tangent so curved rails meet.
+      const ax=a.x+Math.cos(a.heading)*side,az=a.z-Math.sin(a.heading)*side;
+      const bx=b.x+Math.cos(b.heading)*side,bz=b.z-Math.sin(b.heading)*side;
+      const shifted:TrackSample={...middle,x:(ax+bx)/2,z:(az+bz)/2,heading:Math.atan2(bx-ax,bz-az)};
+      place(rails, i * 2 + n, shifted, 0.09, 0.12, Math.hypot(bx-ax,bz-az)+.035, 0.02);
     }
     if (i % 2 === 0) place(sleepers, i >> 1, a, 1.7, 0.08, 0.28, -0.08);
     if (i % 14 === 0) {
