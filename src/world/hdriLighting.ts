@@ -15,17 +15,31 @@ export function createHdriLighting(renderer: THREE.WebGLRenderer, scene: THREE.S
   pmrem.compileEquirectangularShader();
   const loader = new RGBELoader();
   const cache = new Map<Mode, THREE.Texture>();
+  const skies = new Map<Mode, THREE.Texture>();
   let disposed = false;
   let requested: Mode | null = null;
   const loading = new Set<Mode>();
 
+  function show(mode: Mode) {
+    const ready = cache.get(mode);
+    const sky = skies.get(mode);
+    if (ready) scene.environment = ready;
+    if (sky) {
+      sky.mapping = THREE.EquirectangularReflectionMapping;
+      scene.background = sky;
+      scene.backgroundBlurriness = 0;
+    }
+    const environmentIntensity = mode === 'night' ? 0.42 : mode === 'dusk' ? 0.92 : 1.05;
+    const backgroundIntensity = mode === 'night' ? 0.4 : mode === 'dusk' ? 0.98 : 1.08;
+    scene.environmentIntensity = environmentIntensity;
+    scene.backgroundIntensity = backgroundIntensity;
+  }
+
   function apply(mode: Mode) {
     if (disposed) return;
     requested = mode;
-    const ready = cache.get(mode);
-    if (ready) {
-      scene.environment = ready;
-      scene.environmentIntensity = mode === 'night' ? 0.55 : mode === 'dusk' ? 0.85 : 1;
+    if (cache.has(mode)) {
+      show(mode);
       return;
     }
     if (loading.has(mode)) return;
@@ -36,13 +50,11 @@ export function createHdriLighting(renderer: THREE.WebGLRenderer, scene: THREE.S
         texture.dispose();
         return;
       }
+      texture.mapping = THREE.EquirectangularReflectionMapping;
       const target = pmrem.fromEquirectangular(texture);
-      texture.dispose();
+      skies.set(mode, texture);
       cache.set(mode, target.texture);
-      if (requested === mode) {
-        scene.environment = target.texture;
-        scene.environmentIntensity = mode === 'night' ? 0.55 : mode === 'dusk' ? 0.85 : 1;
-      }
+      if (requested === mode) show(mode);
     }, undefined, () => {
       loading.delete(mode);
     });
@@ -53,7 +65,9 @@ export function createHdriLighting(renderer: THREE.WebGLRenderer, scene: THREE.S
     dispose() {
       disposed = true;
       cache.forEach((texture) => texture.dispose());
+      skies.forEach((texture) => texture.dispose());
       cache.clear();
+      skies.clear();
       pmrem.dispose();
     },
   };

@@ -8,8 +8,10 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { createHdriLighting } from './hdriLighting';
+import { createGradePass, createRain, installSurfaces, releaseSurfaces } from './photoreal';
 import { createAdaptiveScaler } from './adaptiveQuality';
 import { createCityBlocks } from './cityBlocks';
 import { createCinematicEnvironment, detailDistrict } from './cinematicEnvironment';
@@ -93,51 +95,6 @@ function createRoadTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function createPlazaPaving(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 1024;
-  const ctx = canvas.getContext('2d')!;
-  ctx.translate(512, 512);
-  ctx.fillStyle = '#34404a';
-  ctx.fillRect(-512, -512, 1024, 1024);
-  // RingGeometry maps its outer radius to half the texture width.
-  for (let course = 0; course < 14; course++) {
-    const inner = 232 + course * 21;
-    const count = Math.round(inner * Math.PI * 2 / 54);
-    const step = Math.PI * 2 / count;
-    for (let i = 0; i < count; i++) {
-      const start = (i + (course % 2) / 2) * step;
-      const end = start + step;
-      const tone = 90 + ((i * 17 + course * 11) % 24);
-      ctx.fillStyle = `rgb(${tone},${tone + 7},${tone + 12})`;
-      ctx.beginPath();
-      ctx.arc(0, 0, inner + 20, start, end - 1 / inner);
-      ctx.arc(0, 0, inner, end - 1 / inner, start, true);
-      ctx.closePath();
-      ctx.fill();
-    }
-  }
-  for (const radius of [247, 490]) {
-    ctx.strokeStyle = '#a19474';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, 0, radius, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  for (let i = 0; i < 32; i++) {
-    ctx.save();
-    ctx.rotate(i * Math.PI / 16);
-    ctx.fillStyle = '#454d51';
-    ctx.fillRect(465, -15, 12, 30);
-    ctx.fillStyle = '#22292b';
-    for (let y = -12; y < 14; y += 4) ctx.fillRect(467, y, 8, 2);
-    ctx.restore();
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
 function createContactShadowTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 128;
@@ -154,14 +111,14 @@ function createContactShadowTexture(): THREE.CanvasTexture {
 function buildCompositeAvatar(accentHex: number, shadowTex: THREE.CanvasTexture) {
   const group = new THREE.Group();
 
-  const obsidianMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.72, metalness: 0.25 });
-  const armorMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.28, metalness: 0.85 });
+  const obsidianMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.86, metalness: 0.08 });
+  const armorMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.42, metalness: 0.62 });
   const accentMat = new THREE.MeshStandardMaterial({
     color: accentHex,
     emissive: accentHex,
-    emissiveIntensity: 0.9,
-    roughness: 0.2,
-    metalness: 0.4,
+    emissiveIntensity: 0.22,
+    roughness: 0.35,
+    metalness: 0.25,
   });
 
   // Contact shadow disc
@@ -238,7 +195,7 @@ function buildCompositeDistrictBuilding(
   const accentMat = new THREE.MeshStandardMaterial({
     color: district.accentHex,
     emissive: district.accentHex,
-    emissiveIntensity: 1.2,
+    emissiveIntensity: 0.35,
     roughness: 0.25,
     metalness: 0.5,
   });
@@ -503,8 +460,8 @@ export default function GenesisCityCanvas({
       powerPreference: 'high-performance',
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMapping = THREE.AgXToneMapping;
+    renderer.toneMappingExposure = 1.02;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = !isSoftwareGl;
@@ -522,25 +479,28 @@ export default function GenesisCityCanvas({
     room.dispose();
     pmremGenerator.dispose();
 
-    const camera = new THREE.PerspectiveCamera(60, width / height, 0.25, 420);
+    const camera = new THREE.PerspectiveCamera(60, width / height, 0.25, 900);
     camera.position.set(14, 28, 46);
     camera.lookAt(-4, 7, -15);
 
     // Cinematic post-processing only on hardware-rendered high/ultra presets.
     const composer = isSoftwareGl ? null : new EffectComposer(renderer);
-    const bloom = composer ? new UnrealBloomPass(new THREE.Vector2(width, height), 0.22, 0.38, 0.86) : null;
+    const bloom = composer ? new UnrealBloomPass(new THREE.Vector2(width, height), 0.08, 0.42, 0.86) : null;
     const outputPass = composer ? new OutputPass() : null;
-    const ssao = composer ? new SSAOPass(scene, camera, width / 2, height / 2, 16) : null;
-    if (ssao) {
-      ssao.kernelRadius = 0.45;
-      ssao.minDistance = 0.002;
-      ssao.maxDistance = 0.16;
-      ssao.enabled = false;
+    const gtao = composer ? new GTAOPass(scene, camera, width / 2, height / 2) : null;
+    const smaa = composer ? new SMAAPass() : null;
+    const grade = composer ? createGradePass() : null;
+    if (gtao) {
+      gtao.blendIntensity = 0.6;
+      gtao.pdSamples = 8;
+      gtao.enabled = false;
     }
     if (composer && bloom && outputPass) {
       composer.addPass(new RenderPass(scene, camera));
-      if (ssao) composer.addPass(ssao);
+      if (gtao) composer.addPass(gtao);
+      if (smaa) composer.addPass(smaa);
       composer.addPass(bloom);
+      if (grade) composer.addPass(grade.pass);
       composer.addPass(outputPass);
     }
     let activeQuality: GenesisCityCanvasProps['qualityPreset'] = 'high';
@@ -592,34 +552,26 @@ export default function GenesisCityCanvas({
       envMapIntensity: 0.55,
       aoMapIntensity: 1,
     });
-    const obsidianMat = new THREE.MeshStandardMaterial({
-      color: 0x0f172a,
-      roughness: 0.62,
-      metalness: 0.45,
-      envMapIntensity: 1,
+    const surfaces = isSoftwareGl ? null : installSurfaces(renderer);
+    const obsidianMat = surfaces?.concreteFacade ?? new THREE.MeshStandardMaterial({
+      color: 0xb7b2aa,
+      roughness: 0.84,
+      metalness: 0.04,
+      envMapIntensity: 0.7,
     });
-    const silverMat = new THREE.MeshStandardMaterial({
-      color: 0xcbd5e1,
-      roughness: 0.24,
-      metalness: 0.88,
-      envMapIntensity: 1.15,
+    const silverMat = surfaces?.metal ?? new THREE.MeshStandardMaterial({
+      color: 0xc5ccd1,
+      roughness: 0.36,
+      metalness: 0.7,
+      envMapIntensity: 1.05,
     });
-    const glassMat = isSoftwareGl
-      ? new THREE.MeshStandardMaterial({
-          color: 0x1e3a8a,
-          roughness: 0.16,
-          metalness: 0.25,
-          transparent: true,
-          opacity: 0.72,
-        })
-      : new THREE.MeshPhysicalMaterial({
-          color: 0x1e3a8a,
-          roughness: 0.12,
-          metalness: 0.15,
-          transparent: true,
-          opacity: 0.72,
-          clearcoat: 1.0,
-        });
+    const glassMat = surfaces?.glassFacade ?? new THREE.MeshStandardMaterial({
+      color: 0x8ea0ae,
+      roughness: 0.16,
+      metalness: 0.55,
+      transparent: true,
+      opacity: 0.78,
+    });
 
     // Extended Ground Plane (no rectangular box void)
     const pavingLoader=new THREE.TextureLoader();
@@ -632,44 +584,32 @@ export default function GenesisCityCanvas({
         groundMat[channel]=texture;groundMat.needsUpdate=true;
       },undefined,()=>{});
     }
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(280, 64), groundMat);
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(158, 64), groundMat);
     ground.geometry.setAttribute('uv2', ground.geometry.getAttribute('uv'));
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     scene.add(ground);
 
     // Central Plaza Ring (offset cleanly above roads at Y=0.045 to avoid Z-fighting)
-    const plazaPaving = createPlazaPaving();
-    plazaPaving.anisotropy = roadTex.anisotropy;
-    const plazaDisc = new THREE.Mesh(
-      new THREE.RingGeometry(11, 24, 48),
-      new THREE.MeshStandardMaterial({
-        map: plazaPaving,
-        roughness: 0.74,
-        metalness: 0.22,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-        polygonOffsetUnits: -1,
-      }),
-    );
-    plazaDisc.rotation.x = -Math.PI / 2;
-    plazaDisc.position.y = 0.045;
-    scene.add(plazaDisc);
-
     // Illuminated Avenue Guides connecting center to each district (kept below plazaDisc Y)
-    const avenueMat = new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
-      emissive: 0x0284c7,
-      emissiveIntensity: 0.25,
-      roughness: 0.65,
-      metalness: 0.3,
-    });
+    const avenueMat = surfaces?.asphalt ?? new THREE.MeshStandardMaterial({ color: 0x2c3136, roughness: 0.92, metalness: 0.02 });
+    const sidewalkMat = surfaces?.concrete ?? new THREE.MeshStandardMaterial({ color: 0xb7b3ac, roughness: 0.86 });
     for (const d of CITY_DISTRICTS) {
       const dist = Math.hypot(d.position[0], d.position[2]);
-      const road = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.02, dist), avenueMat);
-      road.position.set(d.position[0] / 2, 0.015, d.position[2] / 2);
-      road.lookAt(d.position[0], 0.015, d.position[2]);
+      const ux = d.position[0] / dist;
+      const uz = d.position[2] / dist;
+      const road = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.04, dist), avenueMat);
+      road.position.set(d.position[0] / 2, 0.03, d.position[2] / 2);
+      road.lookAt(d.position[0], 0.03, d.position[2]);
+      road.receiveShadow = true;
       scene.add(road);
+      for (const side of [-1, 1]) {
+        const walk = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.05, dist), sidewalkMat);
+        walk.position.set(d.position[0] / 2 + uz * side * 4.75, 0.04, d.position[2] / 2 - ux * side * 4.75);
+        walk.quaternion.copy(road.quaternion);
+        walk.receiveShadow = true;
+        scene.add(walk);
+      }
     }
 
     // Build All 9 Composite District Buildings + Clickables
@@ -699,11 +639,12 @@ export default function GenesisCityCanvas({
     }
 
     const cinematic = createCinematicEnvironment(scene);
-    const street = createStreetLife(scene);
+    const street = createStreetLife(scene, isSoftwareGl ? undefined : renderer);
     const existingObstacles = [...CITY_DISTRICTS.map(d=>({x:d.position[0],z:d.position[2],radius:d.footprintRadius,height:d.id==='flare'?28:26})),...street.obstacles];
-    const realistic = createRealisticEnvironment(scene,existingObstacles);
+    const realistic = createRealisticEnvironment(scene,existingObstacles, isSoftwareGl ? undefined : renderer);
     const railway = createSkytrain(scene);
-    const blocks = createCityBlocks(scene);
+    const blocks = createCityBlocks(scene, isSoftwareGl ? undefined : renderer);
+    const rain = createRain(scene);
     const hdri = isSoftwareGl ? null : createHdriLighting(renderer, scene);
     const coarsePointer = window.matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency || 8) <= 4;
     const scaler = createAdaptiveScaler(isSoftwareGl ? 'low' : coarsePointer ? 'medium' : 'high');
@@ -884,7 +825,8 @@ export default function GenesisCityCanvas({
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       composer?.setSize(w, h);
-      ssao?.setSize(w / 2, h / 2);
+      gtao?.setSize(w / 2, h / 2);
+      smaa?.setSize(w, h);
       draw();
     };
 
@@ -955,8 +897,8 @@ export default function GenesisCityCanvas({
         renderer.setPixelRatio(ratio);
         composer?.setPixelRatio(ratio);
         renderer.shadowMap.enabled = !isSoftwareGl && quality !== 'low';
-        if (bloom) bloom.strength = quality === 'ultra' ? 0.22 : quality === 'high' ? 0.16 : 0;
-        if (ssao) ssao.enabled = quality === 'ultra';
+        if (gtao) gtao.enabled = quality === 'ultra';
+        if (smaa) smaa.enabled = quality === 'high' || quality === 'ultra';
         const shadowSize=quality==='ultra'?2048:1024;
         if(keyLight.shadow.mapSize.x!==shadowSize){keyLight.shadow.mapSize.set(shadowSize,shadowSize);keyLight.shadow.map?.dispose();keyLight.shadow.map=null;keyLight.shadow.needsUpdate=true;}
         appliedQuality = quality;
@@ -972,7 +914,7 @@ export default function GenesisCityCanvas({
       blocks.update(lightingMode, quality);
       hdri?.apply(lightingMode);
       if (mode!==previousMode) {clearInputs();clickMoveTarget=null;previousMode=mode;}
-      street.update(elapsed,quality,clickMoveTarget);
+      street.update(elapsed,quality,clickMoveTarget,camera.position,lightingMode);
       citizens.sync(propsRef.current.agents,elapsed,mode==='paused'?0:dt,lightingMode,quality,player.group.position);
 
       const look=propsRef.current;
@@ -996,27 +938,28 @@ export default function GenesisCityCanvas({
       }
 
       // Update day/night atmosphere
+      const fog = scene.fog as THREE.FogExp2;
       if (lightingMode === 'day') {
-        (scene.background as THREE.Color).setHex(0x9ebed4);
-        (scene.fog as THREE.FogExp2).color.setHex(0x9ebed4);
+        if (scene.background instanceof THREE.Color) scene.background.setHex(0xc5d3dc);
+        fog.color.setHex(0xc5d3dc);
         keyLight.color.setHex(0xfff3dd);keyLight.position.set(42,68,38);
-        keyLight.intensity = 2.8;
-        hemiLight.color.setHex(0xaed1ef);hemiLight.intensity = 1.5;
-        rimLight.intensity=.25;
+        keyLight.intensity = 2.15;
+        hemiLight.color.setHex(0xd7e6f4);hemiLight.groundColor.setHex(0x8a7560);hemiLight.intensity = 0.38;
+        rimLight.intensity=.1;
       } else if (lightingMode === 'dusk') {
-        (scene.background as THREE.Color).setHex(0x121024);
-        (scene.fog as THREE.FogExp2).color.setHex(0x49344f);
-        keyLight.color.setHex(0xffbc88);keyLight.position.set(-65,25,-40);
-        keyLight.intensity = 2.0;
-        hemiLight.color.setHex(0x91a8df);hemiLight.intensity = .85;
-        rimLight.intensity=.45;
+        if (scene.background instanceof THREE.Color) scene.background.setHex(0x3a241f);
+        fog.color.setHex(0xc4846a);
+        keyLight.color.setHex(0xffb07a);keyLight.position.set(-65,25,-40);
+        keyLight.intensity = 1.55;
+        hemiLight.color.setHex(0xf0b89a);hemiLight.groundColor.setHex(0x5c4038);hemiLight.intensity = 0.32;
+        rimLight.intensity=.22;
       } else {
-        (scene.background as THREE.Color).setHex(0x070b14);
-        (scene.fog as THREE.FogExp2).color.setHex(0x1b2945);
-        keyLight.color.setHex(0xa9c7ee);keyLight.position.set(-42,58,-38);
-        keyLight.intensity = .95;
-        hemiLight.color.setHex(0x7b9bc5);hemiLight.intensity = .8;
-        rimLight.intensity=.55;
+        if (scene.background instanceof THREE.Color) scene.background.setHex(0x070b14);
+        fog.color.setHex(0x10182a);
+        keyLight.color.setHex(0xc5d4ef);keyLight.position.set(-42,58,-38);
+        keyLight.intensity = 0.48;
+        hemiLight.color.setHex(0x8ea4c4);hemiLight.groundColor.setHex(0x1a140f);hemiLight.intensity = 0.28;
+        rimLight.intensity=.16;
       }
 
       // Dynamic HQ scaling based on verified progression level
@@ -1030,7 +973,7 @@ export default function GenesisCityCanvas({
         animatedRings[i].rotation.y += dt * (0.45 + (i % 3) * 0.15);
       }
 
-      (scene.fog as THREE.FogExp2).density = lightingMode === 'day' ? 0.0045 : 0.006;
+      fog.density = lightingMode === 'day' ? 0.0052 : lightingMode === 'dusk' ? 0.0064 : 0.0082;
       const activeShuttles = quality === 'low' ? 4 : shuttleCount;
       for (let i = 0; i < shuttleCount; i++) {
         if (i >= activeShuttles) {
@@ -1089,7 +1032,14 @@ export default function GenesisCityCanvas({
       }
 
       position.current.x=player.group.position.x;position.current.z=player.group.position.z;
-      if(options.current.weather===1){keyLight.intensity*=.58;hemiLight.intensity*=1.2;}
+      if(options.current.weather===1){keyLight.intensity*=.52;fog.density*=1.7;}
+      surfaces?.setAtmosphere(lightingMode, elapsed, options.current.weather===1?1:0);
+      rain.update(camera, options.current.weather===1, quality);
+      if(grade) grade.night.value = lightingMode==='night'?1:lightingMode==='dusk'?0.45:0;
+      if(bloom){
+        const tier = quality==='ultra'?0.1:quality==='high'?0.07:0;
+        bloom.strength = tier * (lightingMode==='night'?2.2:lightingMode==='dusk'?1.4:0.6);
+      }
       const focusTarget = ride.current !== null ? railway.position : player.group.position;
       shadowTarget.position.set(focusTarget.x, 0, focusTarget.z);
       keyLight.position.x = focusTarget.x + (lightingMode === 'day' ? 42 : lightingMode === 'dusk' ? -65 : -42);
@@ -1100,7 +1050,7 @@ export default function GenesisCityCanvas({
       keyLight.shadow.camera.top = shadowRadius;
       keyLight.shadow.camera.bottom = -shadowRadius;
       keyLight.shadow.camera.updateProjectionMatrix();
-      renderer.toneMappingExposure = lightingMode === 'day' ? 1.05 : lightingMode === 'dusk' ? 0.95 : 0.82;
+      renderer.toneMappingExposure = lightingMode === 'day' ? 1.0 : lightingMode === 'dusk' ? 0.92 : 0.88;
       if (mode === 'playing' && ride.current !== null) {
         const stop = ride.current;
         railway.board(stop);
@@ -1137,7 +1087,7 @@ export default function GenesisCityCanvas({
         const { destination: selected, zoom: scale, bearing: angle } = view.current;
         const hall = CITY_DISTRICTS.find(d=>d.id==='city-hall')!;
         const focus = selected === -2 ? _vec3A.set(hall.position[0],0,hall.position[2]) : selected < 0 ? _vec3A.set(0,0,0) : _vec3A.copy(station(selected));
-        (scene.fog as THREE.FogExp2).density = 0.0008;
+        fog.density = 0.0016;
         const distance = (selected === -1 ? 235 : 52) / scale;
         camera.position.set(focus.x+Math.sin(angle)*distance,focus.y+distance*0.94,focus.z+Math.cos(angle)*distance);
         camera.lookAt(focus);
@@ -1312,7 +1262,10 @@ export default function GenesisCityCanvas({
       sound.current?.dispose();
       sound.current = null;
       hdri?.dispose();
-      ssao?.dispose();
+      releaseSurfaces();
+      gtao?.dispose();
+      smaa?.dispose();
+      grade?.pass.dispose();
       bloom?.dispose();
       outputPass?.dispose();
       composer?.dispose();
@@ -1363,7 +1316,7 @@ export default function GenesisCityCanvas({
             <button onClick={() => setZoom(z=>Math.min(3,z+0.5))}>Zoom in</button>
             <button onClick={() => setZoom(z=>Math.max(0.8,z-0.5))}>Zoom out</button>
           </div>
-          <div className="flex flex-wrap items-center gap-3 text-xs"><label>Sky <select className="bg-slate-800 p-1" value={weather} onChange={e=>setWeather(Number(e.target.value))}><option value={0}>Clear horizon</option><option value={1}>Maritime overcast</option><option value={2}>Aurora curtains</option></select></label><label className="flex items-center gap-2">Volume <input aria-label="Map sound volume" type="range" min={0} max={1} step={0.05} value={volume} onChange={(e)=>setVolume(Number(e.target.value))} /></label><button type="button" aria-pressed={muted} onClick={()=>{if(!muted&&'speechSynthesis' in window)window.speechSynthesis.cancel();setMuted(!muted)}}>{muted?'Unmute sound':'Mute sound'}</button></div>
+          <div className="flex flex-wrap items-center gap-3 text-xs"><label>Sky <select className="bg-slate-800 p-1" value={weather} onChange={e=>setWeather(Number(e.target.value))}><option value={0}>Clear horizon</option><option value={1}>Rain and low cloud</option><option value={2}>Aurora curtains</option></select></label><label className="flex items-center gap-2">Volume <input aria-label="Map sound volume" type="range" min={0} max={1} step={0.05} value={volume} onChange={(e)=>setVolume(Number(e.target.value))} /></label><button type="button" aria-pressed={muted} onClick={()=>{if(!muted&&'speechSynthesis' in window)window.speechSynthesis.cancel();setMuted(!muted)}}>{muted?'Unmute sound':'Mute sound'}</button></div>
           <label className="block text-xs">Project district <select className="rounded bg-slate-800 p-1" value={category} onChange={e=>{setCategory(e.target.value);const i=stops.findIndex((_,i)=>districtOf(i)===e.target.value);if(i>=0)setDestination(i)}}><option value="">All districts</option>{districtNames.map(name=><option key={name}>{name}</option>)}</select></label>
           <label className="block text-xs">Find a station
             <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Project or district" className="mt-1 block w-full rounded bg-slate-800 p-2" />
