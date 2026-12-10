@@ -31,9 +31,9 @@
   },
   "au": {
     "name": "AU",
-    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/providers/eip155-14/0xb3c9aa09f22a06122d3608ef075f14e001561470/logo.webp",
-    "sha256": "f9ce51bbb84520d6d5d33649df5152e514cadd36ad4793b2664421e8af2691e2",
-    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/providers/eip155-14/0xb3c9aa09f22a06122d3608ef075f14e001561470"
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/au-cc/logo.webp",
+    "sha256": "962a86220c6d42774f3080b58bfe3240c3f21e4e6cd82c1b06849b94c05cdcb8",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/au-cc"
   },
   "aureusox": {
     "name": "Aureus Ox",
@@ -130,5 +130,35 @@
     "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/blazeswap-xyz/logo.webp",
     "sha256": "0f5411f820aa2a6e3204bf4706464bc2eedd322baa107b15736a2067bc8b3016",
     "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/blazeswap-xyz"
+  },
+  "flamix": {
+    "name": "Flamix",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/app-flamix-trade/logo.webp",
+    "sha256": "005e4aeaa11bfec60265c536d9437295d3120a778a69e70f1842ba92179acac6",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/app-flamix-trade"
+  },
+  "upshift": {
+    "name": "Upshift",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/app-upshift-finance/logo.webp",
+    "sha256": "394510e1cbef87b4122b592f5f192dd5be30118873a5d5b98d7a2848a1130dae",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/app-upshift-finance"
+  },
+  "layerzero": {
+    "name": "LayerZero",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/layerzero-network/logo.webp",
+    "sha256": "d3983a79d9fc21b3a264bf2256af15a8dae207aee9aa6bf8f72ee78c37b5927b",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/layerzero-network"
+  },
+  "morpho": {
+    "name": "Morpho",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/morpho-org/logo.webp",
+    "sha256": "8cc38996398c26609598042c6a9d969c40ecfd62527be35abe136b421a9a3061",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/morpho-org"
+  },
+  "nortso": {
+    "name": "NORTSO",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/nortso-xyz/logo.webp",
+    "sha256": "dd4ddd1a1285a631b010520d830f8285e5b78aef74186cc2ad872a51a80e3e40",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/nortso-xyz"
   }
 }
