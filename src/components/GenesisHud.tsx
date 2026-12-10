@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Building2,
   Compass,
@@ -18,10 +18,6 @@ import {
   X,
   ChevronDown,
   ChevronUp,
-  ArrowUp,
-  ArrowDown,
-  ArrowLeft,
-  ArrowRight,
   ExternalLink,
 } from 'lucide-react';
 import { CITY_DISTRICTS, getDistrictMeta, type CityDistrictMeta } from '../world/districts';
@@ -80,6 +76,22 @@ interface GenesisHudProps {
   onRestartOnboarding: () => void;
 }
 
+function WalkStick({move}:{move:(x:number,z:number)=>void}) {
+  const [stick,setStick]=useState([0,0]);
+  const finger=useRef<number|null>(null);
+  const callback=useRef(move);callback.current=move;
+  function release(){finger.current=null;setStick([0,0]);callback.current(0,0);}
+  useEffect(()=>{window.addEventListener('blur',release);return()=>{window.removeEventListener('blur',release);callback.current(0,0)}},[]);
+  function update(e:React.PointerEvent<HTMLDivElement>){if(e.pointerId!==finger.current)return;
+    const r=e.currentTarget.getBoundingClientRect(),x=(e.clientX-r.left-r.width/2)/32,y=(e.clientY-r.top-r.height/2)/32;
+    const scale=Math.max(1,Math.hypot(x,y));setStick([x/scale,y/scale]);move(x/scale,-y/scale);}
+  return <div aria-label="Touch joystick" className="relative h-24 w-24 touch-none rounded-full border border-white/30 bg-slate-950/75 pointer-events-auto"
+    onPointerDown={e=>{if(finger.current!==null)return;finger.current=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId);update(e)}}
+    onPointerMove={update} onPointerUp={e=>{if(finger.current===e.pointerId)release()}} onPointerCancel={e=>{if(finger.current===e.pointerId)release()}} onLostPointerCapture={e=>{if(finger.current===e.pointerId)release()}}>
+    <span className="absolute left-1/2 top-1/2 h-9 w-9 rounded-full border border-cyan-200/70 bg-cyan-800" style={{transform:'translate(-50%,-50%) translate('+stick[0]*30+'px,'+stick[1]*30+'px)'}}/>
+  </div>;
+}
+
 export default function GenesisHud({
   progression,
   proposedBusinessName,
@@ -88,7 +100,6 @@ export default function GenesisHud({
   userEmail,
   cloudSyncStatus,
   nearDistrict,
-  playerPos,
   cameraPerspective,
   dayNightMode,
   qualityPreset,
@@ -109,6 +120,7 @@ export default function GenesisHud({
   onDismissOnboarding,
   onToggleCommandTerminal,
   onTouchInput,
+  playerPos,
   onRestartOnboarding,
 }: GenesisHudProps) {
   const [cmdInput, setCmdInput] = useState('');
@@ -218,8 +230,8 @@ export default function GenesisHud({
             <button
               type="button"
               onClick={onToggleMinimap}
-              title="Toggle City Map (M)"
-              aria-label="Toggle City Map"
+              title="Open 3D world map (M)"
+              aria-label="3D world map"
               className={`p-1.5 rounded-lg border text-xs transition-colors ${
                 showMinimap
                   ? 'border-sky-400 bg-blue-950/60 text-sky-300'
@@ -289,95 +301,15 @@ export default function GenesisHud({
             </button>
           </div>
 
-          {/* Optional Toggleable City Radar Minimap */}
-          {showMinimap && (
-            <div className="bg-[#0b101c]/95 border border-slate-700/80 rounded-xl p-2.5 shadow-lg w-44">
-              <div className="flex items-center justify-between text-[10px] text-slate-400 mb-1.5">
-                <span className="font-semibold text-slate-200">Genesis City GPS</span>
-                <span className="font-mono-tabular">
-                  {Math.round(playerPos.x)}, {Math.round(playerPos.z)}
-                </span>
-              </div>
-              <div className="relative w-full aspect-square bg-[#060911] border border-slate-800 rounded-lg overflow-hidden">
-                {CITY_DISTRICTS.map((d) => {
-                  const leftPct = ((d.position[0] + 65) / 130) * 100;
-                  const topPct = ((d.position[2] + 65) / 130) * 100;
-                  return (
-                    <button
-                      key={d.id}
-                      type="button"
-                      onClick={() => onSelectDistrict(d.id, true)}
-                      title={`Fast Travel: ${d.name}`}
-                      style={{
-                        left: `${leftPct}%`,
-                        top: `${topPct}%`,
-                        backgroundColor: d.accentColor,
-                      }}
-                      className="absolute -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full hover:scale-125 transition-transform"
-                    />
-                  );
-                })}
-                <div
-                  style={{
-                    left: `${Math.min(96, Math.max(4, ((playerPos.x + 65) / 130) * 100))}%`,
-                    top: `${Math.min(96, Math.max(4, ((playerPos.z + 65) / 130) * 100))}%`,
-                  }}
-                  className="absolute -translate-x-1/2 -translate-y-1/2 w-3 h-3 rounded-full border-2 border-white bg-sky-400 pointer-events-none"
-                />
-              </div>
-            </div>
-          )}
+          
         </div>
       </div>
 
       {/* BOTTOM PERIMETER: Proximity Prompt + Collapsible District Dock + Mobile Touch Controls */}
       <div className="flex flex-col items-center gap-2.5">
         {/* Mobile Touch Controls on narrow viewports */}
-        <div className="md:hidden w-full flex items-end justify-between px-1 pointer-events-none">
-          <div className="pointer-events-auto grid grid-cols-3 gap-1 bg-[#0b101c]/90 border border-slate-700/80 p-1.5 rounded-xl">
-            <div />
-            <button
-              type="button"
-              aria-label="Move Forward"
-              onPointerDown={() => onTouchInput(0, 1)}
-              onPointerUp={() => onTouchInput(0, 0)}
-              onPointerLeave={() => onTouchInput(0, 0)}
-              className="p-2.5 rounded-lg bg-slate-800 active:bg-blue-600 text-white"
-            >
-              <ArrowUp className="w-4 h-4" />
-            </button>
-            <div />
-            <button
-              type="button"
-              aria-label="Move Left"
-              onPointerDown={() => onTouchInput(-1, 0)}
-              onPointerUp={() => onTouchInput(0, 0)}
-              onPointerLeave={() => onTouchInput(0, 0)}
-              className="p-2.5 rounded-lg bg-slate-800 active:bg-blue-600 text-white"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              aria-label="Move Backward"
-              onPointerDown={() => onTouchInput(0, -1)}
-              onPointerUp={() => onTouchInput(0, 0)}
-              onPointerLeave={() => onTouchInput(0, 0)}
-              className="p-2.5 rounded-lg bg-slate-800 active:bg-blue-600 text-white"
-            >
-              <ArrowDown className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              aria-label="Move Right"
-              onPointerDown={() => onTouchInput(1, 0)}
-              onPointerUp={() => onTouchInput(0, 0)}
-              onPointerLeave={() => onTouchInput(0, 0)}
-              className="p-2.5 rounded-lg bg-slate-800 active:bg-blue-600 text-white"
-            >
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
+        <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-3 z-30 flex items-end gap-2 pointer-events-none">
+          <div className="text-center"><WalkStick move={onTouchInput}/><output aria-label="Player coordinates" className="text-[10px] text-white bg-slate-950/80 rounded px-1">{playerPos.x.toFixed(1)}, {playerPos.z.toFixed(1)}</output></div>
           <button
             type="button"
             onClick={() => onTouchInput(0, 0, true)}
