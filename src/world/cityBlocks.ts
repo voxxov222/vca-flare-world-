@@ -14,6 +14,53 @@ function seeded(seed: number) {
   };
 }
 
+export interface BlockFootprint {
+  x: number;
+  z: number;
+  radius: number;
+  height: number;
+}
+
+/** Same placement the scene uses, so the rail can be checked against these footprints. */
+export function planBlockFootprints(): BlockFootprint[] {
+  const rng = seeded(90210);
+  const obstacles: BlockFootprint[] = [];
+  const nearAvenue = (x: number, z: number) => CITY_DISTRICTS.some((d) => {
+    const dx = d.position[0];
+    const dz = d.position[2];
+    const len2 = dx * dx + dz * dz;
+    if (len2 < 1) return false;
+    const t = THREE.MathUtils.clamp((x * dx + z * dz) / len2, 0, 1);
+    return Math.hypot(x - t * dx, z - t * dz) < 7.5;
+  });
+  const crowded = (x: number, z: number, r: number) => {
+    if (Math.hypot(x, z) < 34 || Math.hypot(x, z) > 150) return true;
+    if (nearAvenue(x, z)) return true;
+    if (CITY_DISTRICTS.some((d) => Math.hypot(x - d.position[0], z - d.position[2]) < d.footprintRadius + r + 6)) return true;
+    return obstacles.some((o) => Math.hypot(x - o.x, z - o.z) < o.radius + r + 3);
+  };
+  for (let i = 0; i < 64; i++) {
+    const angle = (i / 64) * Math.PI * 2 + 0.11;
+    const radius = 58 + (i % 6) * 14 + rng() * 6;
+    const x = Math.cos(angle) * radius;
+    const z = Math.sin(angle) * radius;
+    const w = 7 + rng() * 5;
+    const depth = 6.5 + rng() * 4;
+    const h = 12 + rng() * 22;
+    if (crowded(x, z, Math.max(w, depth) * 0.5)) continue;
+    const yawRoll = rng();
+    const style = rng();
+    rng();
+    rng();
+    rng();
+    rng();
+    void yawRoll;
+    void style;
+    obstacles.push({ x, z, radius: Math.max(w, depth) * 0.62, height: h });
+  }
+  return obstacles;
+}
+
 /** Mid-rise blocks between the plaza and the skytrain loop. Instanced, with shared facade materials. */
 export function createCityBlocks(scene: THREE.Scene, renderer?: THREE.WebGLRenderer) {
   const root = new THREE.Group();

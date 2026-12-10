@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { CITY_DISTRICTS, type CityDistrictMeta } from './districts';
+import type { DistrictId } from '../domain/types';
 import projects from './projects.json';
 import { beginTrip, createRideState, rideStatus, stepRide, type RideEvent } from './skytrainMotion';
+import { buildGenesisLoop, GUIDEWAY_Y, type TrackSample } from './trackNetwork';
 
 export const stops = [
   { name: 'Flare Network', category: 'Network', url: 'https://flare.network/' },
@@ -12,19 +15,37 @@ export const stops = [
 export const districtOf = (i: number) => i === 1 ? 'Infrastructure Providers' : stops[i].category;
 export const districtNames = Array.from(new Set(stops.slice(1).map((_, i) => districtOf(i + 1))));
 export const districtColor = (category: string) => new THREE.Color().setHSL((Math.max(0, districtNames.indexOf(category)) * .618 + .48) % 1, .68, .63);
-const locations: THREE.Vector3[] = [new THREE.Vector3(0, 9, -14)];
-for (const [k, name] of districtNames.entries()) {
-  const ids = stops.map((_, i) => i).filter((i) => i > 0 && districtOf(i) === name);
-  const heading = 2 * Math.PI * k / districtNames.length;
-  const columns = Math.ceil(Math.sqrt(ids.length)), rows = Math.ceil(ids.length / columns);
-  ids.forEach((id, n) => {
-    const row = Math.floor(n / columns), column = row % 2 ? columns - 1 - n % columns : n % columns;
-    const across = (column - (columns - 1) / 2) * 10.6, outward = 173 + (row - (rows - 1) / 2) * 12;
-    locations[id] = new THREE.Vector3(Math.cos(heading) * across + Math.sin(heading) * outward, 9, Math.sin(heading) * across - Math.cos(heading) * outward);
-  });
+
+const CATEGORY_DISTRICT: Record<string, DistrictId> = {
+  'Infrastructure Providers': 'flare',
+  'F-Asset Agents': 'flare',
+  DeFi: 'capital',
+  NFT: 'marketplace',
+  Gaming: 'marketplace',
+  Utilities: 'developer',
+  Wallets: 'vca-auth',
+  Ecosystem: 'innovation',
+  Communities: 'city-hall',
+  Metaverse: 'hq',
+};
+
+/** Which city district a listed stop boards at. The physical line is the Genesis Loop. */
+export function districtForStop(index: number): CityDistrictMeta {
+  const id = index === 0 ? 'flare' : (CATEGORY_DISTRICT[districtOf(index)] ?? 'flare');
+  return CITY_DISTRICTS.find((district) => district.id === id) ?? CITY_DISTRICTS[0];
 }
-export const station = (i: number) => locations[i].clone();
-export const pavilionHeading = (i: number) => districtNames.indexOf(districtOf(i)) * Math.PI * 2 / districtNames.length;
+
+const line = buildGenesisLoop();
+
+export const station = (i: number) => {
+  const district = districtForStop(i);
+  const stop = line.stations.find((item) => item.districtId === district.id) ?? line.stations[0];
+  return new THREE.Vector3(stop.x, GUIDEWAY_Y, stop.z);
+};
+export const pavilionHeading = (i: number) => {
+  const here = station(i);
+  return Math.atan2(here.x, here.z);
+};
 
 const CAN_W = 1.72;
 const CAN_H = 2.15;
@@ -70,36 +91,9 @@ function paintSign(ctx: CanvasRenderingContext2D, destination: string, speed: nu
 }
 
 export function createSkytrain(scene: THREE.Scene) {
-  const points = [new THREE.Vector3(0, 9, 14), ...stops.map((_, i) => station(i))];
-  points.splice(2, 0, new THREE.Vector3(18, 9, -20), new THREE.Vector3(18, 9, -47));
-  const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal', 0.12);
-  curve.arcLengthDivisions = Math.min(2000, Math.max(400, points.length * 2));
-  const total = Math.max(1, curve.getLength());
-  const segments = Math.max(8, Math.ceil(total / 6));
-  const samples: { p: THREE.Vector3; t: THREE.Vector3; d: number }[] = [];
-  for (let i = 0; i <= segments; i++) {
-    const u = i / segments;
-    const tangent = curve.getTangentAt(u);
-    if (tangent.lengthSq() < 1e-8) tangent.set(0, 0, 1);
-    else tangent.normalize();
-    samples.push({ p: curve.getPointAt(u), t: tangent, d: u * total });
-  }
-  const pointArc = points.map((point) => {
-    let best = 0;
-    let bestDistance = Infinity;
-    for (const sample of samples) {
-      const distance = sample.p.distanceToSquared(point);
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        best = sample.d;
-      }
-    }
-    return best;
-  });
-  pointArc[0] = 0;
-  for (let i = 1; i < pointArc.length; i++) {
-    if (pointArc[i] < pointArc[i - 1] + 0.35) pointArc[i] = pointArc[i - 1] + 0.35;
-  }
+  const samples = line.samples;
+  const total = Math.max(1, line.length);
+  const segments = Math.max(8, samples.length - 1);
 
   const steel = new THREE.MeshStandardMaterial({ color: 0x536878, metalness: 0.64, roughness: 0.4, envMapIntensity: 0.9 });
   const railMat = new THREE.MeshStandardMaterial({ color: 0xb0bac1, metalness: 0.88, roughness: 0.27, envMapIntensity: 1 });
@@ -110,97 +104,68 @@ export function createSkytrain(scene: THREE.Scene) {
     scene.add(mesh);
     return mesh;
   };
+  const sleeperCount = Math.ceil(segments / 2);
+  const pillarCount = Math.ceil(segments / 14);
   const tracks = batch(segments, steel);
   const rails = batch(segments * 2, railMat);
-  const shelters = batch(stops.length, steel);
-  const posts = batch(stops.length * 2, steel);
-  const strips = batch(stops.length, new THREE.MeshStandardMaterial({ color: 0xffdb96, emissive: 0xffb759, emissiveIntensity: 0.8 }));
-  const decks = batch(points.length, steel);
-  const pillars = batch(points.length, steel);
-  const facades = batch(stops.length - 1, new THREE.MeshStandardMaterial({ metalness: 0.38, roughness: 0.35, envMapIntensity: 0.85 }));
-  const wallCanvas = document.createElement('canvas');
-  wallCanvas.width = 256;
-  wallCanvas.height = 384;
-  const pen = wallCanvas.getContext('2d')!;
-  pen.fillStyle = '#aaa49b';
-  pen.fillRect(0, 0, 256, 384);
-  for (let i = 0; i < 10000; i++) {
-    pen.fillStyle = i % 2 ? 'rgba(22,19,17,.12)' : 'rgba(255,255,244,.14)';
-    pen.fillRect((i * 117 + i * i) % 256, (i * 173 + Math.floor(i / 17)) % 384, 1, 2);
-  }
-  for (let y = 0; y < 384; y += 48) {
-    pen.fillStyle = '#716e68';
-    pen.fillRect(0, y, 256, 2);
-    for (let x = 8; x < 256; x += 32) {
-      pen.fillStyle = '#504e4b';
-      pen.fillRect(x, y + 7, 24, 31);
-      const glass = pen.createLinearGradient(0, y + 8, 0, y + 35);
-      glass.addColorStop(0, '#a7bcc6');
-      glass.addColorStop(0.48, '#657d89');
-      glass.addColorStop(0.52, '#41565f');
-      glass.addColorStop(1, '#52656e');
-      pen.fillStyle = glass;
-      pen.fillRect(x + 2, y + 8, 20, 26);
-      pen.fillStyle = '#b7b4ac';
-      pen.fillRect(x, y + 36, 24, 2);
-    }
-  }
-  const walls = new THREE.CanvasTexture(wallCanvas);
-  walls.colorSpace = THREE.SRGBColorSpace;
-  facades.material.map = walls;
-  facades.material.bumpMap = walls;
-  facades.material.bumpScale = 0.055;
-  facades.receiveShadow = true;
-  facades.castShadow = true;
+  const sleepers = batch(sleeperCount, steel);
+  const pillars = batch(pillarCount, steel);
+  const decks = batch(line.stations.length, steel);
+  const shelters = batch(line.stations.length, steel);
+  const strips = batch(line.stations.length, new THREE.MeshStandardMaterial({ color: 0xffdb96, emissive: 0xffb759, emissiveIntensity: 0.55 }));
+  tracks.receiveShadow = true;
+  rails.receiveShadow = true;
+  sleepers.receiveShadow = true;
   decks.receiveShadow = true;
   decks.castShadow = true;
   pillars.castShadow = true;
-  tracks.receiveShadow = true;
-  rails.receiveShadow = true;
-  const roofs = batch(stops.length - 1, steel);
-  const set = (mesh: THREE.InstancedMesh, i: number, x: number, y: number, z: number, w: number, h: number, d: number, angle = 0) => {
-    transform.position.set(x, y, z);
-    transform.scale.set(w, h, d);
-    transform.rotation.y = angle;
+  const basis = new THREE.Matrix4();
+  const right = new THREE.Vector3();
+  const up = new THREE.Vector3();
+  const forward = new THREE.Vector3();
+  const place = (mesh: THREE.InstancedMesh, index: number, sample: TrackSample, width: number, height: number, depth: number, lift = 0) => {
+    forward.set(Math.sin(sample.heading), 0, Math.cos(sample.heading));
+    up.set(0, 1, 0).applyAxisAngle(forward, -sample.bank);
+    right.crossVectors(up, forward).normalize();
+    basis.makeBasis(right, up, forward);
+    transform.position.set(sample.x, sample.y + lift, sample.z);
+    transform.quaternion.setFromRotationMatrix(basis);
+    transform.scale.set(width, height, depth);
     transform.updateMatrix();
-    mesh.setMatrixAt(i, transform.matrix);
+    mesh.setMatrixAt(index, transform.matrix);
   };
   for (let i = 0; i < segments; i++) {
     const a = samples[i];
-    const b = samples[i + 1];
-    const length = Math.max(0.25, a.p.distanceTo(b.p));
-    const angle = Math.atan2(b.p.x - a.p.x, b.p.z - a.p.z);
-    const x = (a.p.x + b.p.x) / 2;
-    const y = (a.p.y + b.p.y) / 2;
-    const z = (a.p.z + b.p.z) / 2;
-    set(tracks, i, x, y - 0.32, z, 1.85, 0.36, length, angle);
+    const b = samples[(i + 1) % samples.length];
+    const length = Math.max(0.45, Math.hypot(b.x - a.x, b.z - a.z));
+    place(tracks, i, a, 2.15, 0.42, length, -0.28);
     for (const [n, side] of [-0.62, 0.62].entries()) {
-      set(rails, i * 2 + n, x + Math.cos(angle) * side, y - 0.08, z - Math.sin(angle) * side, 0.1, 0.12, length, angle);
+      const shifted: TrackSample = { ...a, x: a.x + Math.cos(a.heading) * side, z: a.z - Math.sin(a.heading) * side };
+      place(rails, i * 2 + n, shifted, 0.09, 0.12, length, 0.02);
+    }
+    if (i % 2 === 0) place(sleepers, i >> 1, a, 1.7, 0.08, 0.28, -0.08);
+    if (i % 14 === 0) {
+      transform.position.set(a.x, a.y / 2, a.z);
+      transform.quaternion.identity();
+      transform.scale.set(0.55, a.y, 0.7);
+      transform.updateMatrix();
+      pillars.setMatrixAt(i / 14, transform.matrix);
     }
   }
+  line.stations.forEach((stop, i) => {
+    const sample = samples.reduce((best, item) => Math.abs(item.distance - stop.arc) < Math.abs(best.distance - stop.arc) ? item : best, samples[0]);
+    const side = 2.35;
+    const platform: TrackSample = {
+      ...sample,
+      x: sample.x + Math.cos(sample.heading) * side,
+      z: sample.z - Math.sin(sample.heading) * side,
+    };
+    place(decks, i, platform, 3.4, 0.16, 14, 0.02);
+    place(shelters, i, platform, 3.2, 0.12, 12, 2.6);
+    place(strips, i, platform, 2.6, 0.04, 0.16, 2.5);
+  });
   tracks.computeBoundingSphere();
   rails.computeBoundingSphere();
-  points.forEach((p, i) => {
-    set(decks, i, p.x, 8.55, p.z, 5.2, 0.48, 5.2);
-    set(pillars, i, p.x + 1.7, 4.3, p.z, 0.55, 8.5, 0.8);
-  });
-  stops.slice(1).forEach((_, i) => {
-    const p = station(i + 1);
-    const angle = pavilionHeading(i + 1);
-    const x = p.x + Math.sin(angle) * 4.6, z = p.z - Math.cos(angle) * 4.6;
-    const height = 6 + (i * 7 % 11);
-    set(facades, i, x, height / 2, z, 6, height, 4, -angle);
-    facades.setColorAt(i, districtColor(districtOf(i + 1)).lerp(new THREE.Color(0xa3a6ac), 0.62));
-    set(roofs, i, x, height, z, 6.5, 0.36, 4.5, -angle);
-  });
-  stops.forEach((_, i) => {
-    const p = station(i), angle = i ? pavilionHeading(i) : 0;
-    const sideX = Math.sin(angle), sideZ = -Math.cos(angle);
-    const x = p.x + sideX * 2.8, z = p.z + sideZ * 2.8;
-    set(shelters, i, x, 11.85, z, 4.8, 0.18, 2, -angle);
-    set(strips, i, x, 11.73, z, 4.3, 0.05, 0.12, -angle);
-    for (let n = 0; n < 2; n++) set(posts, i * 2 + n, x + Math.cos(angle) * (n ? 1.9 : -1.9), 10.2, z + Math.sin(angle) * (n ? 1.9 : -1.9), 0.13, 3.2, 0.13);
-  });
 
   const train = new THREE.Group();
   train.name = 'VCA skytrain';
@@ -355,25 +320,34 @@ export function createSkytrain(scene: THREE.Scene) {
   const facing = new THREE.Vector3(0, 0, 1);
   const eye = new THREE.Vector3();
   const look = new THREE.Vector3();
+  const rideRight = new THREE.Vector3();
+  const rideUp = new THREE.Vector3();
+  const rideForward = new THREE.Vector3();
+  const rideBasis = new THREE.Matrix4();
+  let poseBank = 0;
   let signKey = '';
 
   function pose(distance: number) {
-    const d = THREE.MathUtils.clamp(distance, 0, total);
+    const wrapped = ((distance % total) + total) % total;
     let lo = 0;
     let hi = samples.length - 1;
     while (hi - lo > 1) {
       const mid = (lo + hi) >> 1;
-      if (samples[mid].d < d) lo = mid;
+      if (samples[mid].distance < wrapped) lo = mid;
       else hi = mid;
     }
     const a = samples[lo];
     const b = samples[hi];
-    const span = Math.max(1e-4, b.d - a.d);
-    const u = THREE.MathUtils.clamp((d - a.d) / span, 0, 1);
-    posePos.lerpVectors(a.p, b.p, u);
-    poseTan.lerpVectors(a.t, b.t, u);
-    if (poseTan.lengthSq() < 1e-8) poseTan.set(0, 0, 1);
-    else poseTan.normalize();
+    const span = Math.max(1e-4, b.distance - a.distance);
+    const u = THREE.MathUtils.clamp((wrapped - a.distance) / span, 0, 1);
+    posePos.set(
+      a.x + (b.x - a.x) * u,
+      a.y + (b.y - a.y) * u + 0.42,
+      a.z + (b.z - a.z) * u,
+    );
+    const heading = a.heading + Math.atan2(Math.sin(b.heading - a.heading), Math.cos(b.heading - a.heading)) * u;
+    poseTan.set(Math.sin(heading), 0, Math.cos(heading));
+    poseBank = a.bank + (b.bank - a.bank) * u;
   }
 
   function refreshSign() {
@@ -389,11 +363,11 @@ export function createSkytrain(scene: THREE.Scene) {
 
   return {
     board(stop: number) {
-      const index = stop === 0 ? 1 : stop + 3;
-      const next = pointArc[Math.max(0, Math.min(pointArc.length - 1, index))] ?? 0;
-      destinationName = stops[stop]?.name ?? 'the next stop';
-      if (next !== goal) {
-        goal = next;
+      const district = districtForStop(stop);
+      const platform = line.stations.find((item) => item.districtId === district.id) ?? line.stations[0];
+      destinationName = stops[stop]?.name ?? district.shortName;
+      if (platform.arc !== goal) {
+        goal = platform.arc;
         beginTrip(state);
       }
     },
@@ -418,11 +392,15 @@ export function createSkytrain(scene: THREE.Scene) {
       pose(state.distance);
       train.position.copy(posePos);
       const ahead = goal - state.distance;
+      const travel = ahead < -0.15 ? -1 : 1;
       if (Number.isFinite(ahead) && Math.abs(ahead) > 0.15 && state.phase !== 'hold' && state.phase !== 'finished') {
-        facing.copy(poseTan);
-        if (ahead < 0) facing.negate();
+        facing.copy(poseTan).multiplyScalar(travel);
       }
-      train.rotation.y = Math.atan2(facing.x, facing.z);
+      rideForward.copy(facing);
+      rideUp.set(0, 1, 0).applyAxisAngle(rideForward, -poseBank * travel);
+      rideRight.crossVectors(rideUp, rideForward).normalize();
+      rideBasis.makeBasis(rideRight, rideUp, rideForward);
+      train.quaternion.setFromRotationMatrix(rideBasis);
       interior.visible = cab;
       for (const panel of panels) panel.mesh.position.z = panel.baseZ + panel.dir * state.door * panel.travel;
       for (const panel of outerPanels) {
@@ -455,8 +433,8 @@ export function createSkytrain(scene: THREE.Scene) {
       return queue.includes('complete');
     },
     exit(stop: number) {
-      const p = station(stop);
-      return p.set(p.x - 1, 0, p.z);
+      const district = districtForStop(stop);
+      return new THREE.Vector3(district.spawnPoint[0], 0, district.spawnPoint[2]);
     },
   };
 }
