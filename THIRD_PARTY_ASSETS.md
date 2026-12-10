@@ -61,8 +61,13 @@ Kenney audio is CC0. Pack pages:
 | `audio/chime.ogg` | Impact Sounds `impactBell_heavy_000.ogg` | Station chime |
 | `audio/metal-0.ogg` … `metal-3.ogg` | Sci-fi Sounds `impactMetal_000` … `003` | Wheel and rail hits, faster as the train speeds up |
 | `audio/step-0.ogg` … `step-4.ogg` | Impact Sounds `footstep_concrete_000` … `004` | Crowd footsteps near the plaza |
+| `audio/bed-wind.ogg` | OpenGameArt “Wind”, WolfTech, CC0: https://opengameart.org/content/wind | Quiet wind bed |
+| `audio/bed-crowd.ogg` | OpenGameArt “Crowd Shouting/Speaking Ambience”, StarNinjas, CC0: https://opengameart.org/content/crowd-shoutingspeaking-ambience | Low chatter when someone is nearby |
+| `audio/greet.ogg` | OpenGameArt “h-Hello?”, AuraVoice, CC0: https://opengameart.org/content/h-hello | Spoken hello when you talk to a citizen |
+| `audio/bed-city.ogg` | OpenGameArt “City at Night”, tcarisland, CC-BY 4.0: https://opengameart.org/content/city-at-night | Quiet city bed. Credit tcarisland. |
+| `audio/bed-traffic.ogg` | OpenGameArt “Metro City”, tcarisland, CC-BY 4.0: https://opengameart.org/content/metro-city | Distant traffic. Credit tcarisland. |
 
-Wind, distant traffic, and the broad city bed are generated in the browser from filtered noise. Kenney’s packs are one-shots and short loops, not long city recordings, so those three layers are original synthesis rather than a redistributed sample. Station names are spoken with the browser’s built-in `speechSynthesis` voice. No paid voice service is used.
+Wind, distant traffic, the city bed, nearby chatter, and the hello you hear when you speak to a citizen are short excerpts of the recordings above. They are played quietly and duck further while a station announcement is speaking. Station names are still spoken with the browser’s built-in `speechSynthesis` voice. No paid voice service is used.
 
 Sound starts after the first click or tap, which is what browsers require. Volume and mute are on the left side of the city view and again inside the world map.
 
@@ -76,4 +81,4 @@ Quaternius, MakeHuman, and three-vrm were not imported. The people walking the s
 
 ## Original work
 
-Streets layout, district building masses, the skytrain interior, the guideway, street signs, the shore rocks’ placement, and the synthesized ambience beds are original to this repository. Tree leaves and grass blades use the CC0 atlases above. The hills, the harbour ring, and the building window rooms are original geometry and shaders.
+Streets layout, district building masses, the skytrain interior, the elevated loop, street signs, and the shore rocks’ placement are original to this repository. Tree leaves and grass blades use the CC0 atlases above. The hills, the harbour ring, and the building window rooms are original geometry and shaders. The city bed and traffic bed are the CC-BY recordings credited above.
