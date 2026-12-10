@@ -116,8 +116,8 @@ export const CITY_DISTRICTS: CityDistrictMeta[] = [
   },
   {
     id: 'hq',
-    name: 'Business Headquarters',
-    shortName: 'My HQ',
+    name: 'VCA Corporate Headquarters',
+    shortName: 'VCA HQ',
     subtitle: 'Business OS, AI Workforce & Operations',
     position: [-14, 0, -48],
     spawnPoint: [-10, 0, -35],
