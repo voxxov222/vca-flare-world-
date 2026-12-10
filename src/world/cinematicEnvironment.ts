@@ -45,7 +45,7 @@ function districtSign(d: CityDistrictMeta) {
   ctx.font = 'bold 34px sans-serif'; ctx.fillStyle = d.accentColor;
   ctx.fillText('VCA GENESIS  /  ' + String(CITY_DISTRICTS.indexOf(d)+1).padStart(2,'0'),38,65);
   ctx.font = 'bold 78px sans-serif'; ctx.fillStyle = '#f3f8ff';
-  ctx.fillText(d.shortName.toUpperCase(),38,164,948);
+  ctx.fillText((d.id==='hq'?'VCA CORPORATE HQ':d.shortName.toUpperCase()),38,164,948);
   ctx.font = '26px sans-serif'; ctx.fillStyle = '#a9bfd3';
   ctx.fillText('ENTER DISTRICT  •  INTERACTIVE SERVICES',38,218,948);
   const texture = new THREE.CanvasTexture(canvas);
@@ -79,7 +79,7 @@ export function detailDistrict(group: THREE.Group, d: CityDistrictMeta) {
       ring.rotation.x=Math.PI/2; ring.position.y=y; group.add(ring);
     }
   } else {
-    const h = isHall ? 9.5 : d.id==='hq'?17:d.id==='capital'?19:14.5;
+    const h = isHall ? 9.5 : d.id==='hq'?108:d.id==='capital'?19:14.5;
     const width = isHall?10.5:8.2, depth=isHall?8.2:7.7;
     for(let side=0;side<4;side++) {
       const a=side*Math.PI/2;
@@ -141,6 +141,7 @@ export function detailDistrict(group: THREE.Group, d: CityDistrictMeta) {
   if(trim.length) batch(group,trim,accent);
   if(masses.length) batch(group,masses,dark,true);
   group.add(districtSign(d));
+  if(d.id==='hq'){const crown=districtSign(d);crown.position.y=103;crown.scale.set(1.3,2.2,1);group.add(crown);}
 }
 
 export function createCinematicEnvironment(scene: THREE.Scene) {
