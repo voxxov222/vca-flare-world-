@@ -481,6 +481,7 @@ export default function App() {
           onPlayerMove={handlePlayerMove}
           peers={peers}
           agents={workspace.aiAgents}
+          agentTasks={workspace.agentTasks}
           onSelectAgent={id=>{setSelectedCitizen(id);setActiveDistrict('hq');}}
           portrait={portrait}
           avatarAccent={character.accent}
