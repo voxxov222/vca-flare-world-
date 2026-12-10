@@ -167,6 +167,22 @@ export default function App() {
   const [showMinimap, setShowMinimap] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showCommandTerminal, setShowCommandTerminal] = useState(false);
+  const [portrait,setPortrait]=useState(()=>{try{return localStorage.getItem('vca-avatar-portrait')||''}catch{return ''}});
+  const [portraitError,setPortraitError]=useState('');
+  const photoJob=useRef(0);
+  async function applyPortrait(file?:File){
+    const job=++photoJob.current;setPortraitError('');
+    if(!file){setPortrait('');try{localStorage.removeItem('vca-avatar-portrait')}catch{}return;}
+    if(!/^image\/(png|jpeg|webp)$/.test(file.type)||file.size>12*1024*1024){setPortraitError('Choose a JPG, PNG or WebP under 12 MB.');return;}
+    const url=URL.createObjectURL(file);
+    try{const img=new Image();img.src=url;await img.decode();if(job!==photoJob.current)return;
+      const canvas=document.createElement('canvas');canvas.width=256;canvas.height=320;
+      const w=Math.min(img.width,img.height*.8),h=w/.8;
+      canvas.getContext('2d')!.drawImage(img,(img.width-w)/2,(img.height-h)/2,w,h,0,0,256,320);
+      const result=canvas.toDataURL('image/jpeg',.86);setPortrait(result);
+      try{localStorage.setItem('vca-avatar-portrait',result)}catch{setPortraitError('Applied for this session. Device storage is full.')}
+    }catch{if(job===photoJob.current)setPortraitError('This image could not be opened.')}finally{URL.revokeObjectURL(url)}
+  }
   const [characterOpen,setCharacterOpen]=useState(false);
   const [human,setHuman]=useState<HumanAppearance>(()=>{try{return normalizeHuman(JSON.parse(localStorage.getItem('genesis_human_v1')||'null'));}catch{return DEFAULT_HUMAN;}});
   useEffect(()=>{try{localStorage.setItem('genesis_human_v1',JSON.stringify(human));}catch{}},[human]);
@@ -460,6 +476,8 @@ export default function App() {
       <div className="relative w-screen h-screen overflow-hidden bg-[#070b14] text-slate-100 select-none">
         {/* Full-bleed 3D Three.js Genesis City Canvas */}
         <GenesisCityCanvas
+          mapOpen={showMinimap}
+          setMapOpen={setShowMinimap}
           gameState={interiorDistrict || activeDistrict || showOnboarding || showCommandTerminal ? 'paused' : gameState}
           suspended={!!interiorDistrict}
           avatarAppearance={human}
@@ -475,6 +493,7 @@ export default function App() {
           peers={peers}
           agents={workspace.aiAgents}
           onSelectAgent={id=>{setSelectedCitizen(id);setActiveDistrict('hq');}}
+          portrait={portrait}
           avatarAccent={character.accent}
           avatarSuit={character.suit}
           avatarArmor={character.armor}
@@ -532,8 +551,7 @@ export default function App() {
             onTouchJump={()=>{touchInputRef.current.jump=true;}}
             onTouchInteract={()=>{touchInputRef.current.interact=true;}}
             onTouchInput={(moveX, moveZ, jump) => {
-              touchInputRef.current.moveX = moveX;
-              touchInputRef.current.moveZ = moveZ;
+              if(!jump){touchInputRef.current.moveX=moveX;touchInputRef.current.moveZ=moveZ;}
               if (jump) touchInputRef.current.jump = true;
             }}
             onRestartOnboarding={() => setShowOnboarding(true)}
@@ -546,6 +564,10 @@ export default function App() {
             {characterOpen&&<div className="mt-2 max-w-xs rounded-xl border border-slate-600 bg-slate-950/95 p-4 space-y-3 select-text">
               <div className="flex justify-between gap-4"><strong>Customize character</strong><button aria-label="Close character studio" onClick={()=>setCharacterOpen(false)}>✕</button></div>
               <p className="text-xs text-slate-400">Changes apply to your 3D avatar immediately and save on this device.</p>
+              <label className="block text-sm">Avatar portrait<input className="block max-w-full mt-1 text-xs" type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{const file=e.target.files?.[0];if(file)void applyPortrait(file);e.target.value=''}}/></label>
+              <p className="text-xs text-slate-300">Use a centered, front-facing photo. Stored on this device.</p>
+              {portrait&&<div className="flex items-center gap-3"><img alt="Avatar face preview" src={portrait} className="w-10 h-12 rounded-xl object-cover"/><button onClick={()=>void applyPortrait()}>Remove portrait</button></div>}
+              {portraitError&&<p role="status">{portraitError}</p>}
               {(['accent','suit','armor'] as const).map(field=><label key={field} className="flex justify-between capitalize">{field}<input type="color" value={character[field]} onChange={e=>setCharacter(v=>({...v,[field]:e.target.value}))}/></label>)}
               <label className="block">Outfit<select value={human.outfit} onChange={e=>setHuman(v=>({...v,outfit:e.target.value as HumanAppearance['outfit']}))} className="block w-full bg-slate-900 rounded p-2"><option value="business">Business attire</option><option value="casual">Casual clothing</option><option value="armor">Futuristic armor</option></select></label>
               {(['skin','hair'] as const).map(field=><label key={field} className="flex justify-between capitalize">{field}<input type="color" value={human[field]} onChange={e=>setHuman(v=>({...v,[field]:e.target.value}))}/></label>)}

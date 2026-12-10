@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CITY_DISTRICTS } from './districts';
 import { blocked, type Obstacle } from './movement';
+import { createLake, createParkland, instancedCards, installSurfaces } from './photoreal';
 type Quality='low'|'medium'|'high'|'ultra';
 type Mode='day'|'dusk'|'night';
 type Instance={x:number;y:number;z:number;sx:number;sy:number;sz:number;rx?:number;ry?:number;rz?:number;color?:number};
@@ -28,15 +29,18 @@ function standard(color:number,roughness=.8,metalness=0){return new THREE.MeshSt
 function plane(root:THREE.Group,geometry:THREE.BufferGeometry,material:THREE.Material,x:number,z:number,y:number){
  const m=new THREE.Mesh(geometry,material);m.rotation.x=-Math.PI/2;m.position.set(x,y,z);m.receiveShadow=true;root.add(m);return m;
 }
-export function createRealisticEnvironment(scene:THREE.Scene,existing:readonly Solid[]){
+export function createRealisticEnvironment(scene:THREE.Scene,existing:readonly Solid[],renderer?:THREE.WebGLRenderer){
  const root=new THREE.Group();root.name='Genesis realistic landscape and street detail';scene.add(root);
  const rng=seeded(72164),obstacles:Solid[]=[];
- const bark=standard(0xffffff,.94),leaves=standard(0xffffff,.89),shrubMat=standard(0xffffff,.95);
- const barkTex=stoneTexture(884,'wood');bark.map=barkTex;
+ const surfaces=renderer?installSurfaces(renderer):null;
+ const bark=surfaces?.bark??standard(0xffffff,.94),leaves=standard(0xffffff,.89),shrubMat=standard(0xffffff,.95);
+ if(!surfaces){const barkTex=stoneTexture(884,'wood');bark.map=barkTex;}
  const soilTex=stoneTexture(918,'soil'),stoneTex=stoneTexture(725,'stone');
- const stone=standard(0xc2c9cc,.83);stone.map=stoneTex;
+ const stone=surfaces?.concrete??standard(0xc2c9cc,.83);
+ if(!surfaces) stone.map=stoneTex;
  const soil=standard(0x797e62,.98);soil.map=soilTex;
  const trunk:Instance[]=[],branches:Instance[]=[],crowns:Instance[]=[],shrubs:Instance[]=[],planters:Instance[]=[],flowers:Instance[]=[];
+ const leafCards:{x:number;y:number;z:number;sx:number;sy:number;sz:number;rx?:number;ry?:number;rz?:number;cellU:number;cellV:number}[]=[];
  const foliagePalette=[0x476c37,0x65834a,0x365b38,0x73934d,0x547947];
  const poolSites=[[-46,-35],[46,-35],[-47,36],[47,36]];
  const occupied=(x:number,z:number,r:number)=>[...existing,...obstacles].some(o=>Math.hypot(x-o.x,z-o.z)<o.radius+r+1.15);
@@ -62,9 +66,10 @@ export function createRealisticEnvironment(scene:THREE.Scene,existing:readonly S
     // Branch cylinders lean from the trunk towards each foliage lobe.
     branches.push({x:x+ex*.44,y:h+.35*s,z:z+ez*.44,sx:.065*s,sy:1.2*s,sz:.065*s,rz:-Math.cos(a)*.62,rx:Math.sin(a)*.62});
   }
+  crowns.push({x,y:h+.9*s,z,sx:1.55*s,sy:1.25*s,sz:1.55*s,color});
   for(let i=0;i<8;i++){
-   const a=i*Math.PI*2/8,rr=i===7?0:.7*s,scale=(.74+rng()*.32)*s;
-   crowns.push({x:x+Math.cos(a)*rr,y:h+(.75+rng()*.55)*s+(i===7?.75*s:0),z:z+Math.sin(a)*rr,sx:scale,sy:scale*(.94+rng()*.3),sz:scale,ry:rng()*6.28,color});
+   const a=rng()*Math.PI*2,rr=(i===0?0:.25+rng()*.55)*s,scale=(1.15+rng()*.75)*s;
+   leafCards.push({x:x+Math.cos(a)*rr,y:h+(.35+rng()*1.15)*s,z:z+Math.sin(a)*rr,sx:scale*1.35,sy:scale*(.9+rng()*.4),sz:1,ry:rng()*6.28,rx:(rng()-.5)*.8,cellU:0,cellV:0});
   }
   for(let i=0;i<5;i++){const a=i*Math.PI*2/5;shrubs.push({x:x+Math.cos(a)*.83*s,y:.39*s,z:z+Math.sin(a)*.83*s,sx:.24*s,sy:.21*s,sz:.24*s,color:foliagePalette[i]});}
   obstacles.push({x,z,radius:1.45*s,height:5*s});
@@ -82,7 +87,9 @@ export function createRealisticEnvironment(scene:THREE.Scene,existing:readonly S
  }
  const trees=meshBatch(root,new THREE.CylinderGeometry(1,1.5,1,8),bark,trunk,true);
  const limbs=meshBatch(root,new THREE.CylinderGeometry(.5,1,1,6),bark,branches,true);
- const foliage=meshBatch(root,new THREE.IcosahedronGeometry(1,2),leaves,crowns,true);
+ leaves.envMapIntensity=.45;bark.envMapIntensity=.55;stone.envMapIntensity=.7;
+ const foliage=meshBatch(root,new THREE.IcosahedronGeometry(1,1),surfaces?.canopy??leaves,crowns,false);
+ const leafMesh=surfaces?instancedCards(root,surfaces.leaves,leafCards,'center'):null;
  const hedge=meshBatch(root,new THREE.IcosahedronGeometry(1,1),shrubMat,shrubs,true);
  const bloom=meshBatch(root,new THREE.IcosahedronGeometry(1,1),standard(0xffffff,.9),flowers);
  meshBatch(root,new THREE.CylinderGeometry(.5,.53,1,24),stone,planters,true);
@@ -92,8 +99,8 @@ export function createRealisticEnvironment(scene:THREE.Scene,existing:readonly S
   const x=d.position[0],z=d.position[2],len=Math.hypot(x,z),ux=x/len,uz=z/len,yaw=Math.atan2(ux,uz),end=len-d.footprintRadius-1;
   if(end<15)continue;
   for(const side of [-1,1]){
-    for(let t=14;t<end;t+=2.1){curb.push({x:ux*t+uz*side*2.7,y:.045,z:uz*t-ux*side*2.7,sx:.17,sy:.09,sz:1.98,ry:yaw});}
-    for(let t=17;t<end;t+=9){for(let k=-2;k<=2;k++)drains.push({x:ux*t+uz*side*2.32+ux*k*.065,y:.092,z:uz*t-ux*side*2.32+uz*k*.065,sx:.45,sy:.018,sz:.032,ry:yaw});}
+    for(let t=14;t<end;t+=2.1){curb.push({x:ux*t+uz*side*3.95,y:.08,z:uz*t-ux*side*3.95,sx:.22,sy:.14,sz:1.98,ry:yaw});}
+    for(let t=17;t<end;t+=9){for(let k=-2;k<=2;k++)drains.push({x:ux*t+uz*side*3.45+ux*k*.065,y:.092,z:uz*t-ux*side*3.45+uz*k*.065,sx:.45,sy:.018,sz:.032,ry:yaw});}
   }
   for(let j=-3;j<=3;j++){const t=end-1.3;cross.push({x:ux*t+uz*j*.49,y:.092,z:uz*t-ux*j*.49,sx:.25,sy:.012,sz:1.15,ry:yaw});}
  }
@@ -101,7 +108,7 @@ export function createRealisticEnvironment(scene:THREE.Scene,existing:readonly S
  meshBatch(root,new THREE.BoxGeometry(1,1,1),standard(0x343b40,.6,.5),drains);
  meshBatch(root,new THREE.BoxGeometry(1,1,1),standard(0xbac5c9,.9),cross);
  // Terraced reflecting pools on unused land; no change to the playable ground height.
- const waterMat=new THREE.MeshPhysicalMaterial({color:0x376e80,metalness:.28,roughness:.22,clearcoat:1,clearcoatRoughness:.08,envMapIntensity:1.1});
+ const waterMat=surfaces?.water??new THREE.MeshPhysicalMaterial({color:0x8eadae,metalness:.04,roughness:.07,clearcoat:1,clearcoatRoughness:.1,envMapIntensity:1.5});
  // Analytic tileable wave normals; linear color space for physical normal data.
  const normalSize=128,data=new Uint8Array(normalSize*normalSize*4);
  for(let y=0;y<normalSize;y++)for(let x=0;x<normalSize;x++){
@@ -127,25 +134,72 @@ export function createRealisticEnvironment(scene:THREE.Scene,existing:readonly S
  }
  // A continuous, irregular mountain ridgeline instead of isolated geometric peaks.
  const hills=new THREE.Group();root.add(hills);
- for(let layer=0;layer<2;layer++){
+ if(!surfaces)for(let layer=0;layer<2;layer++){
    const n=144,positions:number[]=[],indices:number[]=[];
-   const ridge=(a:number)=> 12+6*Math.sin(a*5+layer*2)+4*Math.sin(a*11+1.7)+3*Math.sin(a*23+layer)+2*Math.sin(a*41);
-   for(let i=0;i<=n;i++){const a=i/n*Math.PI*2,r=221+layer*26;
+   const ridge=(a:number)=> 14+8*Math.sin(a*5+layer*2)+5*Math.sin(a*11+1.7)+3.5*Math.sin(a*23+layer)+2*Math.sin(a*41);
+   for(let i=0;i<=n;i++){const a=i/n*Math.PI*2,r=252+layer*24;
      positions.push(Math.cos(a)*(r-12),-3,Math.sin(a)*(r-12),Math.cos(a)*r,ridge(a)+layer*7,Math.sin(a)*r,Math.cos(a)*(r+16),-3,Math.sin(a)*(r+16));
      if(i<n){const k=i*3;indices.push(k,k+3,k+1,k+1,k+3,k+4,k+1,k+4,k+2,k+2,k+4,k+5);}
    }
    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setIndex(indices);geo.computeVertexNormals();
-   const mat=new THREE.MeshStandardMaterial({color:layer?0x718392:0x4c6570,roughness:1,side:THREE.DoubleSide});hills.add(new THREE.Mesh(geo,mat));
+   const mat=new THREE.MeshStandardMaterial({color:layer?0x9aa7ad:0x6d7874,roughness:1,side:THREE.DoubleSide});hills.add(new THREE.Mesh(geo,mat));
  }
  // A few warm architectural lights; bounded count, no additional shadow passes.
  const practicalLights:THREE.PointLight[]=[];
  for(const [x,z] of [[-8,8],[8,8],[0,-9]]){
    const lamp=new THREE.PointLight(0xffd2a0,0,13,2);lamp.position.set(x,3.8,z);root.add(lamp);practicalLights.push(lamp);
  }
+ const grassBlades:Instance[]=[];
+ for(let i=0;i<520;i++){
+  const a=rng()*Math.PI*2,r=48+rng()*100,x=Math.cos(a)*r,z=Math.sin(a)*r;
+  if(nearRoute(x,z)||occupied(x,z,1.2)||nearPool(x,z,1.2))continue;
+  grassBlades.push({x,y:0,z,sx:.5+rng()*.45,sy:.4+rng()*.6,sz:1,ry:rng()*6.2,color:foliagePalette[Math.floor(rng()*foliagePalette.length)]});
+ }
+ for(const d of CITY_DISTRICTS){
+  const x=d.position[0],z=d.position[2],len=Math.hypot(x,z);if(len<15)continue;const ux=x/len,uz=z/len,yaw=Math.atan2(ux,uz),end=len-d.footprintRadius-2;
+  for(const side of [-1,1])for(let t=18;t<end;t+=1.35){
+    if(rng()>.55)continue;
+    const px=ux*t+uz*side*3.35+(rng()-.5)*.35,pz=uz*t-ux*side*3.35+(rng()-.5)*.35;
+    grassBlades.push({x:px,y:0,z:pz,sx:.55+rng()*.4,sy:.55+rng()*.7,sz:1,ry:yaw+(rng()>.5?0:1.2),color:foliagePalette[Math.floor(rng()*foliagePalette.length)]});
+  }
+ }
+ const bladeCanvas=document.createElement('canvas');bladeCanvas.width=64;bladeCanvas.height=128;
+ const bladePen=bladeCanvas.getContext('2d')!;
+ bladePen.clearRect(0,0,64,128);
+ for(let i=0;i<7;i++){
+  bladePen.fillStyle=`rgba(${40+i*8},${90+i*12},${38+i*4},0.92)`;
+  bladePen.beginPath();bladePen.moveTo(32,120);bladePen.quadraticCurveTo(18+i*6,60,28+i*2,8);bladePen.quadraticCurveTo(34,70,32,120);bladePen.fill();
+ }
+ const bladeTex=new THREE.CanvasTexture(bladeCanvas);bladeTex.colorSpace=THREE.SRGBColorSpace;
+ const bladeGeo=new THREE.PlaneGeometry(.7,.9);bladeGeo.translate(0,.45,0);
+ const bladeMat=new THREE.MeshStandardMaterial({map:bladeTex,alphaTest:.35,side:THREE.DoubleSide,roughness:.9,metalness:0});
+ const grassCards=grassBlades.flatMap(b=>{
+  const cell=Math.floor((b.x*13+b.z*7)%12+12)%12;
+  const card={x:b.x,y:b.y,z:b.z,sx:b.sx*.9,sy:b.sy,sz:1,ry:b.ry,cellU:(cell%6)/6,cellV:Math.floor(cell/6)/2};
+  return [card,{...card,ry:(b.ry||0)+Math.PI/2,cellU:((cell+3)%6)/6}];
+ });
+ const grass=surfaces&&grassCards.length?instancedCards(root,surfaces.blades,grassCards,'ground'):grassBlades.length?meshBatch(root,bladeGeo,bladeMat,grassBlades,false):null;
+ const grassCross=!surfaces&&grassBlades.length?meshBatch(root,bladeGeo,bladeMat,grassBlades.map(b=>({...b,ry:(b.ry||0)+Math.PI/2})),false):null;
+ if(surfaces){root.add(createParkland(surfaces.grass));root.add(createLake(waterMat));
+  const boulder=new THREE.IcosahedronGeometry(1,1);
+  const rocks:Instance[]=[];
+  for(let i=0;i<32;i++){const a=i/32*Math.PI*2,r=165+(i%2)*3;rocks.push({x:Math.cos(a)*r,y:.35,z:Math.sin(a)*r,sx:.7+rng()*.5,sy:.45+rng()*.3,sz:.7+rng()*.4,ry:rng()*6});}
+  meshBatch(root,boulder,surfaces.rock,rocks,true);
+ }
+ for(let i=0;i<110;i++){const a=i/110*Math.PI*2;obstacles.push({x:Math.cos(a)*170,z:Math.sin(a)*170,radius:5.4,height:1.3});}
+ const grassFull=grass?.count??0;
  let lastQuality:Quality|undefined,lastMode:Mode|undefined;
  function update(t:number,mode:Mode,quality:Quality,software:boolean){
-  if(quality!==lastQuality){const detailed=!software&&quality!=='low';limbs.visible=detailed;bloom.visible=detailed;hills.visible=detailed;foliage.castShadow=detailed;hedge.castShadow=detailed;trees.castShadow=detailed;lastQuality=quality;}
-  if(mode!==lastMode){waterMat.color.setHex(mode==='day'?0x477d8d:mode==='dusk'?0x40566d:0x25495c);lastMode=mode;}
+  if(quality!==lastQuality){
+    const detailed=!software&&quality!=='low';
+    limbs.visible=detailed;bloom.visible=detailed;hills.visible=detailed;hedge.castShadow=detailed;trees.castShadow=detailed;
+    foliage.visible=detailed||quality==='medium';
+    if(leafMesh)leafMesh.visible=detailed;
+    const blades=software||quality==='low'?0:quality==='medium'?Math.floor(grassFull*.5):grassFull;
+    if(grass)grass.count=blades;if(grassCross)grassCross.count=Math.min(blades,grassBlades.length);
+    lastQuality=quality;
+  }
+  if(!surfaces&&mode!==lastMode){waterMat.color.setHex(mode==='day'?0x477d8d:mode==='dusk'?0x40566d:0x25495c);lastMode=mode;}
   waterNormals.offset.set(t*.009,t*.006);
   for(const lamp of practicalLights)lamp.intensity=!software&&quality!=='low'?(mode==='day'?0:mode==='dusk'?18:32):0;
   for(const r of ripples){r.visible=quality!=='low'&&!software;const phase=t*.8+Number(r.userData.phase);r.scale.setScalar(1+.12*Math.sin(phase));(r.material as THREE.MeshBasicMaterial).opacity=.11+.09*Math.sin(phase);}

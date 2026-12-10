@@ -1,21 +1,23 @@
 # Realistic environment pass
 
-This is an independently authored Three.js art/engineering pass. No My Virtual World code, restricted assets, external model downloads, paid providers, or new runtime dependencies are included.
+The city is still the same circular business district: the same nine buildings, the same streets, the same skytrain, and the same walking controls. This pass changes how that city is drawn.
 
-## Art direction
-A contemporary, landscaped business city with subtle VCA lighting instead of uniform neon. Existing district IDs, positions, workspaces, spawns, Flare services and citizen profiles are retained.
+## What you see
 
-- Procedural layered trees, branching trunks, shrubs, flowers and textured planters; solid footprints are registered with movement and citizen pathfinding.
-- Reserved reflecting pool sites with animated tileable normal maps and ripple details. Water uses the existing synthetic environment reflection, not a planar scene reflection.
-- Curbs, drainage grates and painted pedestrian crossings; facade sills, metallic frames, tinted glazing and entrance canopies.
-- Animated procedural cloud layer on hardware high/ultra, daylight/dusk/moon directional light colors and bounded warm plaza illumination.
-- Continuous background ridgelines, increased ultra shadow resolution and less intense global bloom.
+- Photographic daylight, sunset, and night skies light the streets. The sky you see is that photograph, with a thin layer of moving cloud in front of it.
+- Building faces are concrete, brick, or metal, with glass that reflects the sky and shows a simple room behind each window. Some windows are lit after dusk.
+- Avenues are asphalt with pale lane paint, concrete sidewalks, and curbs. Street lamps near the camera cast a warm pool of light at dusk and at night.
+- Trees use photographed leaves and bark. Grass blades are a photographed atlas and bend in the wind. Both thin out with distance.
+- Outside the built-up streets there is a grass field, a harbour ring of water, and a ridgeline. A ring of collision keeps people on the shore.
+- The picture is graded with AgX tone mapping, a light vignette, bloom on the bright windows, SMAA smoothing on the higher settings, and ambient occlusion on the highest setting.
+
+## Quality
+
+Low skips the heavy picture processing, the mid-rise blocks, and the grass. Medium keeps the materials and a smaller grass count. High adds smoothing and bloom. Ultra adds ambient occlusion and a larger sun shadow. If the frame rate stays under 30, the city steps down a setting on its own.
 
 ## Release checks
-1. Run the existing frozen-lockfile CI install, lint and build.
-2. Inspect street-level and title flyover images for all day/night modes and quality levels, especially software WebGL fallback.
-3. Confirm every district is clickable and reachable; test teleporting, click-to-move, keyboard, gamepad and citizen routes near new obstacles.
-4. Check for overlapping planters, facade z-fighting, shader compile failures and memory regressions after scene remount.
-5. Measure frame time and draw calls on a representative mobile and desktop device before calling the upgrade performance-validated.
 
-Game Development Studio local CLI is unavailable in the current execution environment; no packaged assets, rendered captures, runtime benchmarks or artistic validation have been produced. This PR is a source implementation, not evidence of final photorealistic quality.
+1. Run the existing frozen-lockfile CI install, lint, and build.
+2. Compare plaza day, street level, dusk skyline, night, and the skytrain cab window.
+3. Confirm every district is still clickable and that people can still walk the avenues.
+4. Read the browser console for shader errors.

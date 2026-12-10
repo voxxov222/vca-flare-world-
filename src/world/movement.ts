@@ -1,7 +1,7 @@
 export type Point2 = { x: number; z: number };
 export type Obstacle = Point2 & { radius: number };
 
-export function blocked(x:number,z:number,obstacles:readonly Obstacle[],limit=95,padding=.32) {
+export function blocked(x:number,z:number,obstacles:readonly Obstacle[],limit=273,padding=.32) {
   return Math.hypot(x,z)>limit-padding || obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.radius+padding);
 }
 

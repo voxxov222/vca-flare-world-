@@ -1,0 +1,302 @@
+import * as THREE from 'three';
+
+const SAMPLE_NAMES = [
+  'engine', 'engine-low', 'door-open', 'door-close', 'hum', 'chime',
+  'metal-0', 'metal-1', 'metal-2', 'metal-3',
+  'step-0', 'step-1', 'step-2', 'step-3', 'step-4',
+] as const;
+
+type SampleName = (typeof SAMPLE_NAMES)[number];
+type Clip = AudioBuffer;
+
+export interface CityAudioSync {
+  enabled: boolean;
+  volume: number;
+  trainSpeed: number;
+  dt: number;
+}
+
+function normalize(data: Float32Array) {
+  let peak = 0.0001;
+  for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]));
+  const gain = 0.7 / peak;
+  for (let i = 0; i < data.length; i++) data[i] *= gain;
+}
+
+/** Original looped beds used where a matching CC0 loop was not bundled. */
+function synthesizedBed(ctx: AudioContext, seconds: number, kind: 'city' | 'wind' | 'traffic') {
+  const length = Math.floor(ctx.sampleRate * seconds);
+  const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
+  for (let channel = 0; channel < 2; channel++) {
+    const data = buffer.getChannelData(channel);
+    let low = 0;
+    let mid = 0;
+    let high = 0;
+    for (let i = 0; i < length; i++) {
+      const white = Math.random() * 2 - 1;
+      low = low * 0.995 + white * 0.005;
+      mid = mid * 0.94 + white * 0.06;
+      high = high * 0.7 + white * 0.3;
+      const t = i / ctx.sampleRate;
+      if (kind === 'city') data[i] = low * 1.4 + mid * 0.18 + Math.sin(t * 2.1 + channel) * 0.02;
+      else if (kind === 'wind') data[i] = mid * 0.55 + high * 0.08 + low * 0.2;
+      else data[i] = low * 1.1 + Math.sin(t * (0.7 + channel * 0.15)) * mid * 0.15;
+    }
+    const fade = Math.floor(ctx.sampleRate * 0.08);
+    for (let i = 0; i < fade; i++) {
+      const g = i / fade;
+      data[i] *= g;
+      data[length - 1 - i] *= g;
+    }
+    normalize(data);
+  }
+  return buffer;
+}
+
+function stitchFootsteps(ctx: AudioContext, clips: Clip[]) {
+  const seconds = 7;
+  const length = Math.floor(ctx.sampleRate * seconds);
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  let cursor = 0;
+  let index = 0;
+  while (cursor < length && clips.length) {
+    const clip = clips[index % clips.length];
+    const source = clip.getChannelData(0);
+    const gain = 0.22 + (index % 3) * 0.04;
+    for (let i = 0; i < source.length && cursor + i < length; i++) data[cursor + i] += source[i] * gain;
+    cursor += source.length + Math.floor(ctx.sampleRate * (0.16 + (index % 4) * 0.05));
+    index++;
+  }
+  return buffer;
+}
+
+/**
+ * Layered city and skytrain audio. Sample loops come from Kenney CC0 packs.
+ * Wind, distant traffic and the city bed are synthesized because those packs
+ * do not include long ambience loops. Playback starts on the first gesture.
+ */
+export function createCityAudio(camera: THREE.Camera, train: THREE.Object3D, scene: THREE.Scene) {
+  let listener: THREE.AudioListener | null = null;
+  let disposed = false;
+  let booted = false;
+  let running = false;
+  let enabled = true;
+  const clips = new Map<SampleName, Clip>();
+  const loops: { buffer: AudioBuffer | null; isPlaying: boolean; play: () => void; stop: () => void; disconnect: () => void }[] = [];
+  let motor: THREE.PositionalAudio | null = null;
+  let motorLow: THREE.PositionalAudio | null = null;
+  let hum: THREE.PositionalAudio | null = null;
+  let wind: THREE.Audio | null = null;
+  let city: THREE.Audio | null = null;
+  let doorOpen: THREE.PositionalAudio | null = null;
+  let doorClose: THREE.PositionalAudio | null = null;
+  let chime: THREE.PositionalAudio | null = null;
+  const wheelPool: THREE.PositionalAudio[] = [];
+  let wheelIndex = 0;
+  let clatter = 0;
+  const anchors: THREE.Object3D[] = [];
+
+  function master(volume: number) {
+    if (!listener) return;
+    listener.setMasterVolume(enabled ? THREE.MathUtils.clamp(volume, 0, 1) : 0);
+  }
+
+  function remember(sound: { buffer: AudioBuffer | null; isPlaying: boolean; play: () => void; stop: () => void; disconnect: () => void }) {
+    loops.push(sound);
+    if (running && !sound.isPlaying) sound.play();
+  }
+
+  function addBed(parent: THREE.Object3D, buffer: AudioBuffer, volume: number) {
+    if (!listener) return null;
+    const sound = new THREE.Audio(listener);
+    sound.setBuffer(buffer);
+    sound.setLoop(true);
+    sound.setVolume(volume);
+    parent.add(sound);
+    remember(sound);
+    return sound;
+  }
+
+  function addPoint(parent: THREE.Object3D, buffer: AudioBuffer, volume: number, refDistance: number) {
+    if (!listener) return null;
+    const sound = new THREE.PositionalAudio(listener);
+    sound.setBuffer(buffer);
+    sound.setLoop(true);
+    sound.setVolume(volume);
+    sound.setRefDistance(refDistance);
+    sound.setRolloffFactor(1.15);
+    sound.setDistanceModel('inverse');
+    parent.add(sound);
+    remember(sound);
+    return sound;
+  }
+
+  function tryStart() {
+    if (!running) return;
+    for (const sound of loops) {
+      if (sound.buffer && !sound.isPlaying) sound.play();
+    }
+  }
+
+  async function boot() {
+    if (booted || disposed) return;
+    booted = true;
+    const audioListener = new THREE.AudioListener();
+    listener = audioListener;
+    camera.add(audioListener);
+    const ctx = audioListener.context;
+    const beds = {
+      city: synthesizedBed(ctx, 4, 'city'),
+      wind: synthesizedBed(ctx, 4, 'wind'),
+      traffic: synthesizedBed(ctx, 4, 'traffic'),
+    };
+    city = addBed(camera, beds.city, 0.16);
+    wind = addBed(camera, beds.wind, 0.05);
+    for (const [x, z] of [[48, 24], [-62, 18], [12, 70], [-20, -58]] as const) {
+      const anchor = new THREE.Object3D();
+      anchor.position.set(x, 1.4, z);
+      scene.add(anchor);
+      anchors.push(anchor);
+      addPoint(anchor, beds.traffic, 0.2, 14);
+    }
+    try {
+      await Promise.all(SAMPLE_NAMES.map(async (name) => {
+        const response = await fetch(`/world-assets/audio/${name}.ogg`);
+        if (!response.ok) throw new Error(name);
+        const decoded = await ctx.decodeAudioData(await response.arrayBuffer());
+        if (!disposed) clips.set(name, decoded);
+      }));
+    } catch {
+      /* Samples are optional at runtime; synthesized beds still play. */
+    }
+    if (disposed || !listener) return;
+    const engine = clips.get('engine');
+    const low = clips.get('engine-low');
+    const room = clips.get('hum');
+    if (engine) motor = addPoint(train, engine, 0, 5);
+    if (low) motorLow = addPoint(train, low, 0, 6);
+    if (room) hum = addPoint(train, room, 0.05, 1.8);
+    const steps = ['step-0', 'step-1', 'step-2', 'step-3', 'step-4'].map((name) => clips.get(name as SampleName)).filter((clip): clip is Clip => !!clip);
+    if (steps.length) {
+      const crowd = stitchFootsteps(ctx, steps);
+      for (const [x, z] of [[0, 8], [16, -6], [-18, 4]] as const) {
+        const anchor = new THREE.Object3D();
+        anchor.position.set(x, 1.3, z);
+        scene.add(anchor);
+        anchors.push(anchor);
+        addPoint(anchor, crowd, 0.28, 7);
+      }
+    }
+    const metals = ['metal-0', 'metal-1', 'metal-2', 'metal-3'].map((name) => clips.get(name as SampleName)).filter((clip): clip is Clip => !!clip);
+    for (let i = 0; i < 4; i++) {
+      const hit = new THREE.PositionalAudio(listener);
+      hit.setRefDistance(4);
+      hit.setRolloffFactor(1.4);
+      if (metals[0]) hit.setBuffer(metals[i % metals.length]);
+      train.add(hit);
+      wheelPool.push(hit);
+    }
+    const openBuffer = clips.get('door-open');
+    const closeBuffer = clips.get('door-close');
+    const chimeBuffer = clips.get('chime');
+    if (openBuffer) {
+      doorOpen = new THREE.PositionalAudio(listener);
+      doorOpen.setBuffer(openBuffer);
+      doorOpen.setRefDistance(5);
+      doorOpen.setVolume(0.7);
+      train.add(doorOpen);
+    }
+    if (closeBuffer) {
+      doorClose = new THREE.PositionalAudio(listener);
+      doorClose.setBuffer(closeBuffer);
+      doorClose.setRefDistance(5);
+      doorClose.setVolume(0.65);
+      train.add(doorClose);
+    }
+    if (chimeBuffer) {
+      chime = new THREE.PositionalAudio(listener);
+      chime.setBuffer(chimeBuffer);
+      chime.setRefDistance(4);
+      chime.setVolume(0.55);
+      train.add(chime);
+    }
+    tryStart();
+  }
+
+  function replay(sound: THREE.PositionalAudio | null, rate = 1) {
+    if (!sound || !running || !enabled || !sound.buffer) return;
+    if (sound.isPlaying) sound.stop();
+    sound.setPlaybackRate(rate);
+    sound.play();
+  }
+
+  function speak(text: string) {
+    if (!enabled || !running || !('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const message = new SpeechSynthesisUtterance(text);
+    message.rate = 0.96;
+    message.pitch = 0.9;
+    window.speechSynthesis.speak(message);
+  }
+
+  return {
+    resume() {
+      void boot().then(() => {
+        if (!listener || disposed) return;
+        void listener.context.resume().then(() => {
+          running = listener?.context.state === 'running';
+          tryStart();
+        }).catch(() => {});
+      });
+    },
+    sync({ enabled: nextEnabled, volume, trainSpeed, dt }: CityAudioSync) {
+      enabled = nextEnabled && volume > 0.001;
+      if (!listener) return;
+      master(volume);
+      const speed = Math.max(0, trainSpeed);
+      const unit = Math.min(1, speed / 16);
+      motor?.setVolume(0.05 + unit * 0.42);
+      motor?.setPlaybackRate(0.42 + unit * 0.95);
+      motorLow?.setVolume(0.03 + unit * 0.22);
+      motorLow?.setPlaybackRate(0.35 + unit * 0.7);
+      wind?.setVolume(0.035 + unit * 0.12);
+      if (speed > 0.6 && wheelPool.length) {
+        clatter += (0.8 + speed * 0.55) * dt;
+        if (clatter >= 1) {
+          clatter = 0;
+          const hit = wheelPool[wheelIndex % wheelPool.length];
+          wheelIndex++;
+          if (hit && !hit.isPlaying && hit.buffer) {
+            hit.setVolume(0.12 + unit * 0.35);
+            hit.setPlaybackRate(0.9 + unit * 0.35);
+            hit.play();
+          }
+        }
+      }
+    },
+    announce(kind: 'approach' | 'arrive', name: string) {
+      replay(chime, kind === 'arrive' ? 1 : 1.22);
+      window.setTimeout(() => replay(chime, kind === 'arrive' ? 1.28 : 1.5), 170);
+      const line = kind === 'approach'
+        ? `Approaching ${name} station.`
+        : `Now arriving at ${name} station. Doors are opening.`;
+      speak(line);
+    },
+    doors(open: boolean) {
+      replay(open ? doorOpen : doorClose, 1);
+    },
+    dispose() {
+      disposed = true;
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      for (const sound of loops) {
+        if (sound.isPlaying) sound.stop();
+        sound.disconnect();
+      }
+      for (const anchor of anchors) anchor.removeFromParent();
+      listener?.removeFromParent();
+      if (listener && listener.context.state !== 'closed') void listener.context.close().catch(() => {});
+      listener = null;
+    },
+  };
+}

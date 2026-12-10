@@ -63,6 +63,7 @@ export function createLivingCitizens(scene:THREE.Scene,makeBody:(accent:number)=
         }
       }
       r.phase+=moved*3.4;r.stride=THREE.MathUtils.damp(r.stride,Math.min(1,moved/Math.max(dt,.001)/2.6),9,dt);
+      p.y=(0.5+0.5*Math.sin(elapsed*1.7+(hash%7)))*(0.012+0.02*r.stride);
       const swing=Math.sin(r.phase)*.42*r.stride;
       if(r.body.animate)r.body.animate(swing,r.stride,elapsed);else{r.body.leftLeg.rotation.x=swing;r.body.rightLeg.rotation.x=-swing;r.body.arms[0].rotation.x=-swing*.8;r.body.arms[1].rotation.x=swing*.8;}
       r.body.accentMat.emissiveIntensity=.08;

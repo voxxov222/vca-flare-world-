@@ -1,10 +1,19 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { createCityAudio } from './cityAudio';
+import { TransitGlobe } from './TransitGlobe';
+import { createSkytrain, station, stops, pavilionHeading, districtNames, districtOf } from './skytrain';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { createHdriLighting } from './hdriLighting';
+import { createGradePass, createRain, installSurfaces, releaseSurfaces } from './photoreal';
+import { createAdaptiveScaler } from './adaptiveQuality';
+import { createCityBlocks } from './cityBlocks';
 import { createCinematicEnvironment, detailDistrict } from './cinematicEnvironment';
 import { moveWithCollision, cameraFraction, dampAngle, blocked } from './movement';
 import { createStreetLife } from './streetLife';
@@ -24,6 +33,9 @@ export interface SpatialPeer {
 }
 
 export interface GenesisCityCanvasProps {
+  portrait:string;
+  mapOpen: boolean;
+  setMapOpen: (open:boolean) => void;
   gameState: 'title' | 'playing' | 'paused';
   qualityPreset: 'low' | 'medium' | 'high' | 'ultra';
   cameraPerspective: 'third' | 'first';
@@ -102,8 +114,7 @@ function createContactShadowTexture(): THREE.CanvasTexture {
 function buildCompositeAvatar(accentHex:number,shadowTex:THREE.CanvasTexture){
   const tones=['#e1b696','#a66f51','#704a35','#c38d6c','#ebc6a8'];
   const hair=['#362c24','#201d1b','#6d4c31','#5c4c40'];
-  const avatar=createHumanAvatar(accentHex,shadowTex,{...DEFAULT_HUMAN,skin:tones[accentHex%tones.length],hair:hair[accentHex%hair.length],hairStyle:accentHex%3===0?'long':'short'});
-  return avatar;
+  return createHumanAvatar(accentHex,shadowTex,{...DEFAULT_HUMAN,skin:tones[accentHex%tones.length],hair:hair[accentHex%hair.length],hairStyle:accentHex%3===0?'long':'short'});
 }
 
 function buildCompositeDistrictBuilding(
@@ -119,7 +130,7 @@ function buildCompositeDistrictBuilding(
   const accentMat = new THREE.MeshStandardMaterial({
     color: district.accentHex,
     emissive: district.accentHex,
-    emissiveIntensity: 1.2,
+    emissiveIntensity: 0.35,
     roughness: 0.25,
     metalness: 0.5,
   });
@@ -265,6 +276,7 @@ function buildCompositeDistrictBuilding(
 }
 
 export default function GenesisCityCanvas({
+  portrait, mapOpen, setMapOpen,
   gameState,
   qualityPreset,
   cameraPerspective,
@@ -286,6 +298,32 @@ export default function GenesisCityCanvas({
   avatarHelmet,
   touchInputRef,
 }: GenesisCityCanvasProps) {
+  const [destination, setDestination] = useState(-1);
+  const [arrival, setArrival] = useState(-1);
+  const [riding, setRiding] = useState(false);
+  const [search, setSearch] = useState('');
+  const [zoom, setZoom] = useState(1);
+  const [bearing, setBearing] = useState(0);
+  const position=useRef({x:0,z:14});
+  const skip=useRef(false);
+  const [cabPref,setCabPref]=useState<boolean|null>(null), [muted,setMuted]=useState(false), [volume,setVolume]=useState(0.7), [weather,setWeather]=useState(0);
+  const [rideHud,setRideHud]=useState({speed:0,status:'In transit',door:'Doors closed'});
+  const cabLook=useRef({yaw:0,pitch:0});
+  const options=useRef({cab:false,muted,volume,weather});
+  const cabActive=cameraPerspective==='first'?cabPref!==false:cabPref===true;
+  options.current={cab:cabActive,muted,volume,weather};
+  const sound=useRef<ReturnType<typeof createCityAudio>|null>(null);
+  const benchOn=useRef(typeof window!=='undefined' && new URLSearchParams(window.location.search).get('bench')==='1');
+  useEffect(()=>{
+    const enable=()=>{if(options.current.muted)return;try{sound.current?.resume()}catch{}};
+    window.addEventListener('pointerdown',enable);
+    return()=>{window.removeEventListener('pointerdown',enable);};
+  },[]);
+  const portraitRef=useRef(portrait);portraitRef.current=portrait;
+  const [category,setCategory]=useState('');
+  const ride = useRef<number | null>(null);
+  const view = useRef({open:false, destination:-1, zoom:1, bearing:0});
+  view.current = {open:mapOpen, destination, zoom, bearing};
   const mountRef = useRef<HTMLDivElement | null>(null);
 
   const propsRef = useRef({
@@ -340,7 +378,8 @@ export default function GenesisCityCanvas({
     const container = mountRef.current;
     if (!container) return;
 
-    const isSoftwareGl = (() => {
+    const forceFidelity = new URLSearchParams(window.location.search).get('fidelity') === '1';
+    const isSoftwareGl = forceFidelity ? false : (() => {
       try {
         const probe = document.createElement('canvas').getContext('webgl2');
         if (!probe) return true;
@@ -362,8 +401,8 @@ export default function GenesisCityCanvas({
       powerPreference: 'high-performance',
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMapping = THREE.AgXToneMapping;
+    renderer.toneMappingExposure = 1.02;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = !isSoftwareGl;
@@ -381,22 +420,33 @@ export default function GenesisCityCanvas({
     room.dispose();
     pmremGenerator.dispose();
 
-    const camera = new THREE.PerspectiveCamera(60, width / height, 0.25, 420);
+    const camera = new THREE.PerspectiveCamera(60, width / height, 0.25, 900);
     camera.position.set(14, 28, 46);
     camera.lookAt(-4, 7, -15);
 
     // Cinematic post-processing only on hardware-rendered high/ultra presets.
     const composer = isSoftwareGl ? null : new EffectComposer(renderer);
-    const bloom = composer ? new UnrealBloomPass(new THREE.Vector2(width, height), 0.30, 0.40, 0.9) : null;
+    const bloom = composer ? new UnrealBloomPass(new THREE.Vector2(width, height), 0.08, 0.42, 0.86) : null;
     const outputPass = composer ? new OutputPass() : null;
+    const gtao = composer ? new GTAOPass(scene, camera, width / 2, height / 2) : null;
+    const smaa = composer ? new SMAAPass() : null;
+    const grade = composer ? createGradePass() : null;
+    if (gtao) {
+      gtao.blendIntensity = 0.6;
+      gtao.pdSamples = 8;
+      gtao.enabled = false;
+    }
     if (composer && bloom && outputPass) {
       composer.addPass(new RenderPass(scene, camera));
+      if (gtao) composer.addPass(gtao);
+      if (smaa) composer.addPass(smaa);
       composer.addPass(bloom);
+      if (grade) composer.addPass(grade.pass);
       composer.addPass(outputPass);
     }
+    let activeQuality: GenesisCityCanvasProps['qualityPreset'] = 'high';
     const draw = () => {
-      const quality = propsRef.current.qualityPreset;
-      if (composer && (quality === 'high' || quality === 'ultra')) composer.render();
+      if (composer && (activeQuality === 'high' || activeQuality === 'ultra')) composer.render();
       else renderer.render(scene, camera);
     };
     let appliedQuality: GenesisCityCanvasProps['qualityPreset'] | undefined;
@@ -413,10 +463,15 @@ export default function GenesisCityCanvas({
     keyLight.shadow.camera.right = 65;
     keyLight.shadow.camera.top = 65;
     keyLight.shadow.camera.bottom = -65;
+    keyLight.shadow.normalBias=.035;
+    keyLight.shadow.bias=-.00012;
     keyLight.shadow.camera.near = 5;
     keyLight.shadow.camera.far = 180;
     keyLight.shadow.bias = -0.0005;
     keyLight.shadow.normalBias = 0.02;
+    const shadowTarget = new THREE.Object3D();
+    scene.add(shadowTarget);
+    keyLight.target = shadowTarget;
     scene.add(keyLight);
 
     const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.85);
@@ -433,72 +488,69 @@ export default function GenesisCityCanvas({
       map: roadTex,
       bumpMap: roadTex,
       bumpScale: 0.035,
-      roughness: 0.92,
-      metalness: 0.03,
+      roughness: 1,
+      metalness: 0.04,
+      envMapIntensity: 0.55,
+      aoMapIntensity: 1,
     });
-    const obsidianMat = new THREE.MeshStandardMaterial({
-      color: 0x0f172a,
-      roughness: 0.62,
-      metalness: 0.45,
+    const surfaces = isSoftwareGl ? null : installSurfaces(renderer);
+    const obsidianMat = surfaces?.concreteFacade ?? new THREE.MeshStandardMaterial({
+      color: 0xb7b2aa,
+      roughness: 0.84,
+      metalness: 0.04,
+      envMapIntensity: 0.7,
     });
-    const silverMat = new THREE.MeshStandardMaterial({
-      color: 0xcbd5e1,
-      roughness: 0.24,
-      metalness: 0.88,
+    const silverMat = surfaces?.metal ?? new THREE.MeshStandardMaterial({
+      color: 0xc5ccd1,
+      roughness: 0.36,
+      metalness: 0.7,
+      envMapIntensity: 1.05,
     });
-    const glassMat = isSoftwareGl
-      ? new THREE.MeshStandardMaterial({
-          color: 0x1e3a8a,
-          roughness: 0.16,
-          metalness: 0.25,
-          transparent: true,
-          opacity: 0.72,
-        })
-      : new THREE.MeshPhysicalMaterial({
-          color: 0x1e3a8a,
-          roughness: 0.12,
-          metalness: 0.15,
-          transparent: true,
-          opacity: 0.72,
-          clearcoat: 1.0,
-        });
+    const glassMat = surfaces?.glassFacade ?? new THREE.MeshStandardMaterial({
+      color: 0x8ea0ae,
+      roughness: 0.16,
+      metalness: 0.55,
+      transparent: true,
+      opacity: 0.78,
+    });
 
     // Extended Ground Plane (no rectangular box void)
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(280, 48), groundMat);
+    const pavingLoader=new THREE.TextureLoader();
+    for(const [channel,file] of [['map','pavement'],['normalMap','pavement-normal'],['aoMap','pavement-ao'],['roughnessMap','pavement-rough']] as const){
+      pavingLoader.load('/world-assets/'+file+'.jpg',texture=>{
+        if(disposed){texture.dispose();return;}
+        texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.repeat.set(140,140);
+        texture.anisotropy=Math.min(8,roadTex.anisotropy);
+        if(channel==='map')texture.colorSpace=THREE.SRGBColorSpace;
+        groundMat[channel]=texture;groundMat.needsUpdate=true;
+      },undefined,()=>{});
+    }
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(158, 64), groundMat);
+    ground.geometry.setAttribute('uv2', ground.geometry.getAttribute('uv'));
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     scene.add(ground);
 
     // Central Plaza Ring (offset cleanly above roads at Y=0.045 to avoid Z-fighting)
-    const plazaDisc = new THREE.Mesh(
-      new THREE.RingGeometry(11, 24, 48),
-      new THREE.MeshStandardMaterial({
-        color: 0x13203d,
-        roughness: 0.74,
-        metalness: 0.22,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-        polygonOffsetUnits: -1,
-      }),
-    );
-    plazaDisc.rotation.x = -Math.PI / 2;
-    plazaDisc.position.y = 0.045;
-    scene.add(plazaDisc);
-
     // Illuminated Avenue Guides connecting center to each district (kept below plazaDisc Y)
-    const avenueMat = new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
-      emissive: 0x0284c7,
-      emissiveIntensity: 0.25,
-      roughness: 0.65,
-      metalness: 0.3,
-    });
+    const avenueMat = surfaces?.asphalt ?? new THREE.MeshStandardMaterial({ color: 0x2c3136, roughness: 0.92, metalness: 0.02 });
+    const sidewalkMat = surfaces?.concrete ?? new THREE.MeshStandardMaterial({ color: 0xb7b3ac, roughness: 0.86 });
     for (const d of CITY_DISTRICTS) {
       const dist = Math.hypot(d.position[0], d.position[2]);
-      const road = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.02, dist), avenueMat);
-      road.position.set(d.position[0] / 2, 0.015, d.position[2] / 2);
-      road.lookAt(d.position[0], 0.015, d.position[2]);
+      const ux = d.position[0] / dist;
+      const uz = d.position[2] / dist;
+      const road = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.04, dist), avenueMat);
+      road.position.set(d.position[0] / 2, 0.03, d.position[2] / 2);
+      road.lookAt(d.position[0], 0.03, d.position[2]);
+      road.receiveShadow = true;
       scene.add(road);
+      for (const side of [-1, 1]) {
+        const walk = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.05, dist), sidewalkMat);
+        walk.position.set(d.position[0] / 2 + uz * side * 4.75, 0.04, d.position[2] / 2 - ux * side * 4.75);
+        walk.quaternion.copy(road.quaternion);
+        walk.receiveShadow = true;
+        scene.add(walk);
+      }
     }
 
     // Build All 9 Composite District Buildings + Clickables
@@ -528,10 +580,21 @@ export default function GenesisCityCanvas({
     }
 
     const cinematic = createCinematicEnvironment(scene);
-    const street = createStreetLife(scene);
+    const street = createStreetLife(scene, isSoftwareGl ? undefined : renderer);
     const existingObstacles = [...CITY_DISTRICTS.map(d=>({x:d.position[0],z:d.position[2],radius:d.footprintRadius,height:d.id==='flare'?28:26})),...street.obstacles];
-    const realistic = createRealisticEnvironment(scene,existingObstacles);
-    const obstacles = [...existingObstacles,...realistic.obstacles];
+    const realistic = createRealisticEnvironment(scene,existingObstacles, isSoftwareGl ? undefined : renderer);
+    const railway = createSkytrain(scene);
+    const blocks = createCityBlocks(scene, isSoftwareGl ? undefined : renderer);
+    const rain = createRain(scene);
+    const hdri = isSoftwareGl ? null : createHdriLighting(renderer, scene);
+    const coarsePointer = window.matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency || 8) <= 4;
+    const scaler = createAdaptiveScaler(isSoftwareGl ? 'low' : coarsePointer ? 'medium' : 'high');
+    try { sound.current = createCityAudio(camera, railway.object, scene); } catch { sound.current = null; }
+    const pavilions = stops.slice(1).map((_,i) => {
+      const p = station(i+1), a = pavilionHeading(i+1);
+      return {x:p.x+Math.sin(a)*4.6, z:p.z-Math.cos(a)*4.6, radius:3.55, height:6+(i*7%11)};
+    });
+    const obstacles = [...existingObstacles,...realistic.obstacles,...blocks.obstacles,...pavilions];
 
     // Instanced Sky Traffic Shuttles (12 flying vehicles)
     const shuttleCount = 12;
@@ -551,6 +614,13 @@ export default function GenesisCityCanvas({
     // Player Avatar (spawns at (0, 0, 14) on wide open boulevard facing -Z toward Flare Centre & City Hall)
     const player = buildCompositeAvatar(0x38bdf8, shadowTex);
     let characterKey = '';
+    let photoKey='';
+    const faceMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.85});
+    const faceGeo=new THREE.SphereGeometry(1,32,20,Math.PI*.25,Math.PI*.5,Math.PI*.17,Math.PI*.66);
+    faceGeo.scale(.213,.234,.235);
+    // SphereGeometry's visible arc faces +Z; normalized patch UVs cover the portrait.
+    faceGeo.computeVertexNormals();
+    const face=new THREE.Mesh(faceGeo,faceMat);face.rotation.y=Math.PI;face.scale.set(0.5,0.48,0.45);face.position.set(0,0.02,-0.095);face.visible=false;player.head.add(face);
     player.group.position.set(0, 0, 14);
     scene.add(player.group);
 
@@ -567,7 +637,7 @@ export default function GenesisCityCanvas({
     let previousMode: string|undefined, previousPerspective: string|undefined;
     let gamepadJump=false;
     let isDragging = false;
-    let lookPointer:number|null=null;
+    let lookFinger=-1;
     let dragMoved = false;
     let lastMouseX = 0;
     let lastMouseY = 0;
@@ -604,7 +674,7 @@ export default function GenesisCityCanvas({
 
     const clearInputs = () => {
       keys.clear();
-      isDragging = false;lookPointer=null;
+      isDragging = false;lookFinger=-1;
       touchInputRef.current.lookX=touchInputRef.current.lookY=0;touchInputRef.current.interact=false;
       jumpQueued=false;
       velocityX=velocityZ=0;
@@ -612,9 +682,20 @@ export default function GenesisCityCanvas({
       touchInputRef.current.jump=false;
     };
 
+    renderer.domElement.style.touchAction='none';
+    const cancelLook=(e:PointerEvent)=>{if(e.pointerId===lookFinger){isDragging=false;lookFinger=-1;}};
     const onPointerDown = (e: PointerEvent) => {
-      if (propsRef.current.gameState !== 'playing' || e.button!==0 || lookPointer!==null) return;
-      lookPointer=e.pointerId;renderer.domElement.setPointerCapture?.(e.pointerId);
+      if (propsRef.current.gameState !== 'playing' || view.current.open || isDragging || e.button!==0) return;
+      if (ride.current!==null) {
+        if (!options.current.cab) return;
+        lookFinger=e.pointerId;renderer.domElement.setPointerCapture(e.pointerId);
+        isDragging = true;
+        dragMoved = true;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+        return;
+      }
+      lookFinger=e.pointerId;renderer.domElement.setPointerCapture(e.pointerId);
       isDragging = true;
       dragMoved = false;
       lastMouseX = e.clientX;
@@ -622,9 +703,16 @@ export default function GenesisCityCanvas({
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (!isDragging || lookPointer!==e.pointerId || propsRef.current.gameState !== 'playing') return;
+      if (e.pointerId!==lookFinger || !isDragging || propsRef.current.gameState !== 'playing') return;
       const dx = e.clientX - lastMouseX;
       const dy = e.clientY - lastMouseY;
+      if (ride.current!==null) {
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+        cabLook.current.yaw = THREE.MathUtils.clamp(cabLook.current.yaw - dx * 0.0045, -1.15, 1.15);
+        cabLook.current.pitch = THREE.MathUtils.clamp(cabLook.current.pitch - dy * 0.0035, -0.55, 0.42);
+        return;
+      }
       if (Math.abs(dx) > 3 || Math.abs(dy) > 3) dragMoved = true;
       lastMouseX = e.clientX;
       lastMouseY = e.clientY;
@@ -633,8 +721,9 @@ export default function GenesisCityCanvas({
     };
 
     const onPointerUp = (e: PointerEvent) => {
-      if (!isDragging || lookPointer!==e.pointerId) return;
-      isDragging = false;lookPointer=null;
+      if (e.pointerId!==lookFinger || !isDragging) return;
+      isDragging = false;
+      lookFinger=-1;
       if (dragMoved || propsRef.current.gameState !== 'playing') return;
 
       const rect = renderer.domElement.getBoundingClientRect();
@@ -679,6 +768,8 @@ export default function GenesisCityCanvas({
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       composer?.setSize(w, h);
+      gtao?.setSize(w / 2, h / 2);
+      smaa?.setSize(w, h);
       draw();
     };
 
@@ -689,15 +780,20 @@ export default function GenesisCityCanvas({
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
-    window.addEventListener('pointercancel', clearInputs);
+    window.addEventListener('pointercancel', cancelLook);
     renderer.domElement.addEventListener('wheel', onWheel, { passive: true });
 
     if (!isSoftwareGl) {
       renderer.compile(scene, camera);
     }
 
+    let allowGamepad=true;
+    const gamepad=()=>{if(!allowGamepad)return;try{return Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected)}catch{allowGamepad=false;}};
     let lastTimeMs = performance.now();
     let elapsed = 0;
+    let lastRideHud = 0;
+    let benchFrames = 0;
+    let benchAcc = 0;
     let frameId = 0;
     let disposed = false;
     let lastRenderedMode: string | null = null;
@@ -730,12 +826,14 @@ export default function GenesisCityCanvas({
       elapsed += dt;
       const {
         gameState: mode,
-        qualityPreset: quality,
+        qualityPreset: requested,
         cameraPerspective: perspective,
         dayNightMode: lightingMode,
         hqLevel: currHqLevel,
         peers: activePeers,
       } = propsRef.current;
+      const quality = isSoftwareGl ? 'low' : scaler.sample(rawDt, requested);
+      activeQuality = quality;
 
       if (quality !== appliedQuality) {
         const cap = quality === 'low' ? 1 : quality === 'medium' ? 1.25 : quality === 'high' ? 1.5 : 2;
@@ -743,24 +841,43 @@ export default function GenesisCityCanvas({
         renderer.setPixelRatio(ratio);
         composer?.setPixelRatio(ratio);
         renderer.shadowMap.enabled = !isSoftwareGl && quality !== 'low';
-        if (bloom) bloom.strength = quality === 'ultra' ? 0.28 : 0.17;
+        if (gtao) gtao.enabled = quality === 'ultra';
+        if (smaa) smaa.enabled = quality === 'high' || quality === 'ultra';
         const shadowSize=quality==='ultra'?2048:1024;
         if(keyLight.shadow.mapSize.x!==shadowSize){keyLight.shadow.mapSize.set(shadowSize,shadowSize);keyLight.shadow.map?.dispose();keyLight.shadow.map=null;keyLight.shadow.needsUpdate=true;}
         appliedQuality = quality;
       }
-      cinematic.update(elapsed, lightingMode, quality, isSoftwareGl);
+      cinematic.update(elapsed, lightingMode, quality, isSoftwareGl,options.current.weather);
+      sound.current?.sync({
+        enabled: !options.current.muted && mode === 'playing' && !document.hidden,
+        volume: options.current.volume,
+        trainSpeed: ride.current !== null ? railway.speed : 0,
+        dt,
+      });
       realistic.update(elapsed, lightingMode, quality, isSoftwareGl);
+      blocks.update(lightingMode, quality);
+      hdri?.apply(lightingMode);
       if (mode!==previousMode) {clearInputs();clickMoveTarget=null;previousMode=mode;}
-      street.update(elapsed,quality,clickMoveTarget);
+      street.update(elapsed,quality,clickMoveTarget,camera.position,lightingMode);
       citizens.sync(propsRef.current.agents,elapsed,mode==='paused'?0:dt,lightingMode,quality,player.group.position);
 
-      if(mode==='playing'){
+      if(mode==='playing' && ride.current===null){
         yaw-=touchInputRef.current.lookX*.006;
         pitch=THREE.MathUtils.clamp(pitch+touchInputRef.current.lookY*.004,-.15,.85);
         if(touchInputRef.current.interact){const agent=citizens.nearest(player.group.position);if(agent)propsRef.current.onSelectAgent(agent);else if(lastNearestId)propsRef.current.onSelectDistrict(lastNearestId);}
       }
       touchInputRef.current.lookX=touchInputRef.current.lookY=0;touchInputRef.current.interact=false;
       const look=propsRef.current;
+      const image=portraitRef.current;
+      if(image!==photoKey){
+        photoKey=image;face.visible=false;faceMat.map?.dispose();faceMat.map=null;
+        player.visor.visible=(look.avatarAppearance||DEFAULT_HUMAN).outfit==='armor';
+        if(image.startsWith('data:image/jpeg;base64,'))new THREE.TextureLoader().load(image,texture=>{
+          if(disposed||photoKey!==image){texture.dispose();return;}
+          texture.colorSpace=THREE.SRGBColorSpace;faceMat.map=texture;faceMat.needsUpdate=true;
+          face.visible=true;player.visor.visible=false;
+        });
+      }
       const nextCharacterKey=JSON.stringify([look.avatarAccent,look.avatarSuit,look.avatarArmor,look.avatarHelmet,look.avatarAppearance]);
       if(nextCharacterKey!==characterKey){
         player.applyAppearance(look.avatarAppearance||DEFAULT_HUMAN);
@@ -769,31 +886,33 @@ export default function GenesisCityCanvas({
         const style=look.avatarHelmet||'standard';
         player.helmet.scale.set(style==='pilot'?.15:.136,style==='executive'?.18:.163,.127);
         player.visor.scale.set(style==='pilot'?.12:.108,style==='pilot'?.06:style==='executive'?.028:.044,.025);
+        if(face.visible) player.visor.visible=false;
         characterKey=nextCharacterKey;
       }
 
       // Update day/night atmosphere
+      const fog = scene.fog as THREE.FogExp2;
       if (lightingMode === 'day') {
-        (scene.background as THREE.Color).setHex(0x9ebed4);
-        (scene.fog as THREE.FogExp2).color.setHex(0x9ebed4);
+        if (scene.background instanceof THREE.Color) scene.background.setHex(0xc5d3dc);
+        fog.color.setHex(0xc5d3dc);
         keyLight.color.setHex(0xfff3dd);keyLight.position.set(42,68,38);
-        keyLight.intensity = 2.8;
-        hemiLight.color.setHex(0xaed1ef);hemiLight.intensity = 1.5;
-        rimLight.intensity=.25;
+        keyLight.intensity = 2.15;
+        hemiLight.color.setHex(0xd7e6f4);hemiLight.groundColor.setHex(0x8a7560);hemiLight.intensity = 0.38;
+        rimLight.intensity=.1;
       } else if (lightingMode === 'dusk') {
-        (scene.background as THREE.Color).setHex(0x121024);
-        (scene.fog as THREE.FogExp2).color.setHex(0x49344f);
-        keyLight.color.setHex(0xffbc88);keyLight.position.set(-65,25,-40);
-        keyLight.intensity = 2.0;
-        hemiLight.color.setHex(0x91a8df);hemiLight.intensity = .85;
-        rimLight.intensity=.45;
+        if (scene.background instanceof THREE.Color) scene.background.setHex(0x3a241f);
+        fog.color.setHex(0xc4846a);
+        keyLight.color.setHex(0xffb07a);keyLight.position.set(-65,25,-40);
+        keyLight.intensity = 1.55;
+        hemiLight.color.setHex(0xf0b89a);hemiLight.groundColor.setHex(0x5c4038);hemiLight.intensity = 0.32;
+        rimLight.intensity=.22;
       } else {
-        (scene.background as THREE.Color).setHex(0x070b14);
-        (scene.fog as THREE.FogExp2).color.setHex(0x1b2945);
-        keyLight.color.setHex(0xa9c7ee);keyLight.position.set(-42,58,-38);
-        keyLight.intensity = .95;
-        hemiLight.color.setHex(0x7b9bc5);hemiLight.intensity = .8;
-        rimLight.intensity=.55;
+        if (scene.background instanceof THREE.Color) scene.background.setHex(0x070b14);
+        fog.color.setHex(0x10182a);
+        keyLight.color.setHex(0xc5d4ef);keyLight.position.set(-42,58,-38);
+        keyLight.intensity = 0.48;
+        hemiLight.color.setHex(0x8ea4c4);hemiLight.groundColor.setHex(0x1a140f);hemiLight.intensity = 0.28;
+        rimLight.intensity=.16;
       }
 
       // Dynamic HQ scaling based on verified progression level
@@ -807,7 +926,7 @@ export default function GenesisCityCanvas({
         animatedRings[i].rotation.y += dt * (0.45 + (i % 3) * 0.15);
       }
 
-      (scene.fog as THREE.FogExp2).density = lightingMode === 'day' ? 0.0045 : 0.006;
+      fog.density = lightingMode === 'day' ? 0.0052 : lightingMode === 'dusk' ? 0.0064 : 0.0082;
       const activeShuttles = quality === 'low' ? 4 : shuttleCount;
       for (let i = 0; i < shuttleCount; i++) {
         if (i >= activeShuttles) {
@@ -865,7 +984,68 @@ export default function GenesisCityCanvas({
         propsRef.current.onTeleportComplete();
       }
 
-      if (mode === 'title') {
+      position.current.x=player.group.position.x;position.current.z=player.group.position.z;
+      if(options.current.weather===1){keyLight.intensity*=.52;fog.density*=1.7;}
+      surfaces?.setAtmosphere(lightingMode, elapsed, options.current.weather===1?1:0);
+      rain.update(camera, options.current.weather===1, quality);
+      if(grade) grade.night.value = lightingMode==='night'?1:lightingMode==='dusk'?0.45:0;
+      if(bloom){
+        const tier = quality==='ultra'?0.1:quality==='high'?0.07:0;
+        bloom.strength = tier * (lightingMode==='night'?2.2:lightingMode==='dusk'?1.4:0.6);
+      }
+      const focusTarget = ride.current !== null ? railway.position : player.group.position;
+      shadowTarget.position.set(focusTarget.x, 0, focusTarget.z);
+      keyLight.position.x = focusTarget.x + (lightingMode === 'day' ? 42 : lightingMode === 'dusk' ? -65 : -42);
+      keyLight.position.z = focusTarget.z + (lightingMode === 'day' ? 38 : lightingMode === 'dusk' ? -40 : -38);
+      const shadowRadius = quality === 'ultra' ? 52 : quality === 'high' ? 40 : 30;
+      keyLight.shadow.camera.left = -shadowRadius;
+      keyLight.shadow.camera.right = shadowRadius;
+      keyLight.shadow.camera.top = shadowRadius;
+      keyLight.shadow.camera.bottom = -shadowRadius;
+      keyLight.shadow.camera.updateProjectionMatrix();
+      renderer.toneMappingExposure = lightingMode === 'day' ? 1.0 : lightingMode === 'dusk' ? 0.92 : 0.88;
+      if (mode === 'playing' && ride.current !== null) {
+        const stop = ride.current;
+        railway.board(stop);
+        player.group.visible = false;
+        clickMoveTarget = null;
+        velocityX = velocityZ = 0;
+        const arrived = railway.step(dt, camera, skip.current, options.current.cab, cabLook.current);
+        for (const event of railway.consume()) {
+          if (event === 'approach') sound.current?.announce('approach', railway.destination);
+          else if (event === 'arrive') sound.current?.announce('arrive', railway.destination);
+          else if (event === 'doors-open') sound.current?.doors(true);
+          else if (event === 'doors-close') sound.current?.doors(false);
+        }
+        if (elapsed - lastRideHud > 0.3) {
+          lastRideHud = elapsed;
+          const door = railway.door > 0.85 ? 'Doors open' : railway.door > 0.05 ? 'Doors moving' : 'Doors closed';
+          setRideHud({ speed: Math.round(railway.speed * 3.6), status: railway.status, door });
+        }
+        if (arrived) {
+          player.group.position.copy(railway.exit(stop));
+          position.current={x:player.group.position.x,z:player.group.position.z};
+          skip.current=false;
+          playerVy = 0;
+          isGrounded = true;
+          previousPerspective = undefined;
+          ride.current = null;
+          setRiding(false);
+          setCabPref(null);
+          setArrival(stop);
+          setDestination(stop===0?1:stop);
+          setMapOpen(true);
+        }
+      } else if (mode === 'playing' && view.current.open) {
+        const { destination: selected, zoom: scale, bearing: angle } = view.current;
+        const hall = CITY_DISTRICTS.find(d=>d.id==='city-hall')!;
+        const focus = selected === -2 ? _vec3A.set(hall.position[0],0,hall.position[2]) : selected < 0 ? _vec3A.set(0,0,0) : _vec3A.copy(station(selected));
+        fog.density = 0.0016;
+        const distance = (selected === -1 ? 235 : 52) / scale;
+        camera.position.set(focus.x+Math.sin(angle)*distance,focus.y+distance*0.94,focus.z+Math.cos(angle)*distance);
+        camera.lookAt(focus);
+        previousPerspective = undefined;
+      } else if (mode === 'title') {
         // Live World Camera Tour flyover framed cleanly above southern plaza
         const flyAngle = 0.25 + elapsed * 0.075;
         _vec3A.set(Math.sin(flyAngle) * 60, 32 + Math.sin(elapsed * 0.20) * 5, Math.cos(flyAngle) * 60);
@@ -875,7 +1055,7 @@ export default function GenesisCityCanvas({
         // Camera-relative analog movement with acceleration and swept collision sliding.
         let forward=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'))+touchInputRef.current.moveZ;
         let right=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))+touchInputRef.current.moveX;
-        const pad=navigator.getGamepads?.()?.find(p=>p?.connected);
+        const pad=gamepad();
         const axis=(v:number)=>Math.abs(v)>.18?v:0;
         if(pad){
           right+=axis(pad.axes[0]||0);forward-=axis(pad.axes[1]||0);
@@ -981,7 +1161,27 @@ export default function GenesisCityCanvas({
       }
       lastRenderedMode = mode;
 
+      if (ride.current === null && camera.fov !== 60) {
+        camera.fov = 60;
+        camera.updateProjectionMatrix();
+      }
+
       draw();
+      if (benchOn.current) {
+        benchFrames++;
+        benchAcc += rawDt;
+        if (benchAcc >= 0.5) {
+          const readout = document.getElementById('vca-bench');
+          if (readout) readout.textContent = JSON.stringify({
+            fps: Math.round((benchFrames / benchAcc) * 10) / 10,
+            calls: renderer.info.render.calls,
+            triangles: renderer.info.render.triangles,
+            quality,
+          });
+          benchFrames = 0;
+          benchAcc = 0;
+        }
+      }
 
       if (isSoftwareGl) {
         afterDraw(tick);
@@ -1003,12 +1203,20 @@ export default function GenesisCityCanvas({
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
-      window.removeEventListener('pointercancel', clearInputs);
+      window.removeEventListener('pointercancel', cancelLook);
       renderer.domElement.removeEventListener('wheel', onWheel);
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
+      railway.dispose();
       citizens.dispose();
+      sound.current?.dispose();
+      sound.current = null;
+      hdri?.dispose();
+      releaseSurfaces();
+      gtao?.dispose();
+      smaa?.dispose();
+      grade?.pass.dispose();
       bloom?.dispose();
       outputPass?.dispose();
       composer?.dispose();
@@ -1034,10 +1242,51 @@ export default function GenesisCityCanvas({
   }, []);
 
   return (
-    <div
-      ref={mountRef}
-      data-testid="genesis-city-canvas"
-      className="fixed inset-0 w-full h-full bg-[#070b14] touch-none"
-    />
+    <>
+      <div ref={mountRef} data-testid="genesis-city-canvas" className="fixed inset-0 w-full h-full bg-[#070b14] touch-none" />
+      {benchOn.current && <pre id="vca-bench" style={{ position: 'absolute', left: -9999, width: 1, height: 1, overflow: 'hidden' }} />}
+      {gameState === 'playing' && <div className="fixed left-3 top-[22%] z-40 max-w-[min(22rem,92vw)] text-white">
+        <div className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-slate-700 bg-slate-950/90 px-3 py-2 text-xs">
+          <label className="flex items-center gap-2">Volume
+            <input aria-label="Sound volume" type="range" min={0} max={1} step={0.05} value={volume} onChange={(e) => setVolume(Number(e.target.value))} />
+          </label>
+          <button type="button" aria-pressed={muted} onClick={() => { if (!muted && 'speechSynthesis' in window) window.speechSynthesis.cancel(); setMuted(!muted); }}>{muted ? 'Unmute' : 'Mute'}</button>
+        </div>
+        {riding && <div className="rounded-xl border border-cyan-300/50 bg-slate-950/95 p-3 space-y-2"><p className="text-sm">Next station · {stops[ride.current ?? 0].name}</p><p className="text-xs text-cyan-100">{rideHud.status} · {rideHud.door} · {rideHud.speed} km/h</p><div className="flex gap-4 text-xs"><button type="button" onClick={() => { cabLook.current.yaw = 0; cabLook.current.pitch = 0; setCabPref(!cabActive); }}>{cabActive ? 'Chase camera' : 'Cab view'}</button><button type="button" onClick={() => { skip.current = true; }}>Skip ride</button></div><p className="text-[11px] text-slate-300">Drag to look around the carriage. The view button in the top bar switches first and third person as well.</p></div>}
+        {!riding && !mapOpen && <button disabled={riding} className="rounded-lg bg-slate-950/95 px-3 py-2 text-sm border border-cyan-400/60" onClick={() => setMapOpen(true)}>
+          {riding ? 'SkyTrain · In transit' : 'World map · SkyTrain'}
+        </button>}
+        {mapOpen && !riding && <section aria-label="3D world map" role="dialog" aria-modal="true" className="fixed z-50 left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[min(94vw,31rem)] space-y-2 max-h-[92dvh] overflow-y-auto rounded-2xl border border-cyan-400/60 bg-slate-950 p-4 shadow-2xl">
+          <div className="flex items-center justify-between gap-6"><strong>VCA City</strong><button onClick={() => setMapOpen(false)} aria-label="Close world map">✕</button></div>
+          <p className="text-xs text-cyan-200">Digital business incorporation capital of the Flare world</p>
+          <TransitGlobe player={position.current} destination={destination} select={setDestination}/>
+          <div className="flex flex-wrap gap-2 text-xs">
+            <button onClick={() => {setDestination(-1);setZoom(1)}}>City overview</button>
+            <button onClick={() => {setDestination(-2);setZoom(1)}}>City Hall · Incorporation</button>
+            <button onClick={() => setBearing(b=>b+Math.PI/6)}>Rotate view</button>
+            <button onClick={() => setZoom(z=>Math.min(3,z+0.5))}>Zoom in</button>
+            <button onClick={() => setZoom(z=>Math.max(0.8,z-0.5))}>Zoom out</button>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 text-xs"><label>Sky <select className="bg-slate-800 p-1" value={weather} onChange={e=>setWeather(Number(e.target.value))}><option value={0}>Clear horizon</option><option value={1}>Rain and low cloud</option><option value={2}>Aurora curtains</option></select></label><label className="flex items-center gap-2">Volume <input aria-label="Map sound volume" type="range" min={0} max={1} step={0.05} value={volume} onChange={(e)=>setVolume(Number(e.target.value))} /></label><button type="button" aria-pressed={muted} onClick={()=>{if(!muted&&'speechSynthesis' in window)window.speechSynthesis.cancel();setMuted(!muted)}}>{muted?'Unmute sound':'Mute sound'}</button></div>
+          <label className="block text-xs">Project district <select className="rounded bg-slate-800 p-1" value={category} onChange={e=>{setCategory(e.target.value);const i=stops.findIndex((_,i)=>districtOf(i)===e.target.value);if(i>=0)setDestination(i)}}><option value="">All districts</option>{districtNames.map(name=><option key={name}>{name}</option>)}</select></label>
+          <label className="block text-xs">Find a station
+            <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Project or district" className="mt-1 block w-full rounded bg-slate-800 p-2" />
+          </label>
+          <div className="max-h-32 overflow-y-auto space-y-1" aria-label="SkyTrain stations">
+            {stops.map((stop,i)=> (!category||districtOf(i)===category) && (stop.name+' '+stop.category).toLowerCase().includes(search.toLowerCase()) &&
+              <button key={stop.url} aria-pressed={destination===i} className={'block text-left text-sm w-full px-2 py-1 rounded '+(destination===i?'bg-cyan-900':'bg-slate-900')} onClick={()=>{setDestination(i);setZoom(1)}}>
+                {stop.name} <small className="text-slate-400">{stop.category}</small>
+              </button>)}
+          </div>
+          {arrival < 0 && <p className="text-xs">First departure from Genesis Plaza stops at Flare Network Centre.</p>}
+          {arrival >= 0 && <div className="text-xs">Now arriving at {stops[arrival].name} station · <a className="underline text-cyan-200" target="_blank" rel="noopener noreferrer" href={stops[arrival].url}>Visit project ↗</a></div>}
+          <button disabled={arrival>=0 && (destination<0 || arrival===destination)} className="rounded bg-cyan-800 px-3 py-2 text-sm disabled:opacity-40" onClick={()=>{
+            cabLook.current.yaw = 0; cabLook.current.pitch = 0;
+            ride.current = arrival<0 ? 0 : destination;
+            setRiding(true); setMapOpen(false);
+          }}>Ride to {arrival<0 ? stops[0].name : stops[destination]?.name || 'selected station'}</button>
+        </section>}
+      </div>}
+    </>
   );
 }

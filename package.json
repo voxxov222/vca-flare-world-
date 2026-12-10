@@ -4,9 +4,9 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "tsx server.ts",
+    "dev": "node scripts/world-assets.mjs && tsx server.ts",
     "start": "node server.ts",
-    "build": "vite build",
+    "build": "node scripts/refresh-skytrain.mjs && node scripts/world-assets.mjs && vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit"

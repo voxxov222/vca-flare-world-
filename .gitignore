@@ -1,4 +1,7 @@
 node_modules/
+public/world-assets/*
+!public/world-assets/audio/
+!public/world-assets/audio/**
 build/
 dist/
 coverage/
