@@ -107,6 +107,10 @@ export function createCityAudio(camera: THREE.Camera, train: THREE.Object3D, sce
   const mix: { ambience: number; traffic: number; train: number; crowd: number } = { ...AUDIO_MIX };
   let duck = 1;
   let nearPeople = false;
+  let speechEpoch=0;
+  const timers=new Set<number>();
+  const oneShots:THREE.Audio[]=[];
+  function later(fn:()=>void,ms:number){const id=window.setTimeout(()=>{timers.delete(id);if(!disposed)fn();},ms);timers.add(id);}
   let doorOpen: THREE.PositionalAudio | null = null;
   let doorClose: THREE.PositionalAudio | null = null;
   let chime: THREE.PositionalAudio | null = null;
@@ -170,20 +174,13 @@ export function createCityAudio(camera: THREE.Camera, train: THREE.Object3D, sce
       return ctx.decodeAudioData(await response.arrayBuffer());
     }
     const recorded = { city: null as AudioBuffer | null, wind: null as AudioBuffer | null, traffic: null as AudioBuffer | null, crowd: null as AudioBuffer | null, greet: null as AudioBuffer | null };
-    try {
-      const [cityBed, windBed, trafficBed, crowdBed, greetBed] = await Promise.all([
-        loadBed('bed-city.ogg'), loadBed('bed-wind.ogg'), loadBed('bed-traffic.ogg'), loadBed('bed-crowd.ogg'), loadBed('greet.ogg'),
-      ]);
-      recorded.city = cityBed;
-      recorded.wind = windBed;
-      recorded.traffic = trafficBed;
-      recorded.crowd = crowdBed;
-      recorded.greet = greetBed;
-    } catch {
-      recorded.city = synthesizedBed(ctx, 4, 'city');
-      recorded.wind = synthesizedBed(ctx, 4, 'wind');
-      recorded.traffic = synthesizedBed(ctx, 4, 'traffic');
-    }
+    const names=['city','wind','traffic','crowd','greet'] as const;
+    const results=await Promise.allSettled(names.map(name=>loadBed(name==='greet'?'greet.ogg':'bed-'+name+'.ogg')));
+    if(disposed||!listener)return;
+    results.forEach((result,i)=>{if(result.status==='fulfilled')recorded[names[i]]=result.value;});
+    if(!recorded.city)recorded.city=synthesizedBed(ctx,4,'city');
+    if(!recorded.wind)recorded.wind=synthesizedBed(ctx,4,'wind');
+    if(!recorded.traffic)recorded.traffic=synthesizedBed(ctx,4,'traffic');
     if (disposed || !listener) return;
     if (recorded.city) city = addBed(camera, recorded.city, 0.045);
     if (recorded.wind) wind = addBed(camera, recorded.wind, 0.028);
@@ -202,9 +199,10 @@ export function createCityAudio(camera: THREE.Camera, train: THREE.Object3D, sce
       greet = new THREE.Audio(listener);
       greet.setBuffer(recorded.greet);
       greet.setVolume(0.22);
+      oneShots.push(greet);
     }
     try {
-      await Promise.all(SAMPLE_NAMES.map(async (name) => {
+      await Promise.allSettled(SAMPLE_NAMES.map(async (name) => {
         const response = await fetch(`/world-assets/audio/${name}.ogg`);
         if (!response.ok) throw new Error(name);
         const decoded = await ctx.decodeAudioData(await response.arrayBuffer());
@@ -239,7 +237,7 @@ export function createCityAudio(camera: THREE.Camera, train: THREE.Object3D, sce
       hit.setRolloffFactor(1.4);
       if (metals[0]) hit.setBuffer(metals[i % metals.length]);
       train.add(hit);
-      wheelPool.push(hit);
+      wheelPool.push(hit);oneShots.push(hit);
     }
     const openBuffer = clips.get('door-open');
     const closeBuffer = clips.get('door-close');
@@ -249,21 +247,21 @@ export function createCityAudio(camera: THREE.Camera, train: THREE.Object3D, sce
       doorOpen.setBuffer(openBuffer);
       doorOpen.setRefDistance(5);
       doorOpen.setVolume(0.32);
-      train.add(doorOpen);
+      train.add(doorOpen);oneShots.push(doorOpen);
     }
     if (closeBuffer) {
       doorClose = new THREE.PositionalAudio(listener);
       doorClose.setBuffer(closeBuffer);
       doorClose.setRefDistance(5);
       doorClose.setVolume(0.28);
-      train.add(doorClose);
+      train.add(doorClose);oneShots.push(doorClose);
     }
     if (chimeBuffer) {
       chime = new THREE.PositionalAudio(listener);
       chime.setBuffer(chimeBuffer);
       chime.setRefDistance(4);
       chime.setVolume(0.22);
-      train.add(chime);
+      train.add(chime);oneShots.push(chime);
     }
     tryStart();
   }
@@ -276,31 +274,34 @@ export function createCityAudio(camera: THREE.Camera, train: THREE.Object3D, sce
   }
 
   function speak(text: string) {
-    if (!enabled || !running || !('speechSynthesis' in window)) return;
+    if (disposed || !enabled || !running || !('speechSynthesis' in window)) return;
+    const epoch=++speechEpoch;
     window.speechSynthesis.cancel();
     duck = 0.38;
     const message = new SpeechSynthesisUtterance(text);
     message.rate = 0.96;
     message.pitch = 0.9;
-    const release = () => { duck = 1; };
+    const release = () => { if(epoch===speechEpoch)duck=1; };
     message.onend = release;
     message.onerror = release;
-    window.setTimeout(release, 7000);
+    later(release,7000);
     window.speechSynthesis.speak(message);
   }
 
   return {
     resume() {
-      void boot().then(() => {
-        if (!listener || disposed) return;
-        void listener.context.resume().then(() => {
-          running = listener?.context.state === 'running';
-          tryStart();
-        }).catch(() => {});
-      });
+      if(disposed)return;
+      // boot creates the listener synchronously before fetching recordings.
+      const loading=boot();
+      const current=listener;
+      // Resume within the user gesture, not after network/decode awaits.
+      if(current)void current.context.resume().then(()=>{if(!disposed){running=current.context.state==='running';tryStart();}}).catch(()=>{});
+      void loading.catch(()=>{});
     },
     sync({ enabled: nextEnabled, volume, trainSpeed, dt, ambience, traffic, train: trainMix, crowd: crowdMix }: CityAudioSync) {
+      const wasEnabled=enabled;
       enabled = nextEnabled && volume > 0.001;
+      if(wasEnabled&&!enabled&&'speechSynthesis' in window){++speechEpoch;window.speechSynthesis.cancel();duck=1;}
       if (ambience !== undefined) mix.ambience = ambience;
       if (traffic !== undefined) mix.traffic = traffic;
       if (trainMix !== undefined) mix.train = trainMix;
@@ -320,7 +321,7 @@ export function createCityAudio(camera: THREE.Camera, train: THREE.Object3D, sce
       motorLow?.setVolume((0.01 + unit * 0.08) * mix.train);
       motorLow?.setPlaybackRate(0.5 + unit * 0.45);
       hum?.setVolume(0.015 * mix.train * (speed > 0.4 ? 1 : 0.35));
-      if (speed > 1.2 && wheelPool.length) {
+      if (running && enabled && speed > 1.2 && wheelPool.length) {
         clatter += (0.35 + speed * 0.22) * dt;
         if (clatter >= 1) {
           clatter = 0;
@@ -343,7 +344,7 @@ export function createCityAudio(camera: THREE.Camera, train: THREE.Object3D, sce
     },
     announce(kind: 'approach' | 'arrive', name: string) {
       replay(chime, kind === 'arrive' ? 1 : 1.22);
-      window.setTimeout(() => replay(chime, kind === 'arrive' ? 1.28 : 1.5), 170);
+      later(() => replay(chime, kind === 'arrive' ? 1.28 : 1.5), 170);
       const line = kind === 'approach'
         ? `Approaching ${name} station.`
         : `Now arriving at ${name} station. Doors are opening.`;
@@ -353,15 +354,18 @@ export function createCityAudio(camera: THREE.Camera, train: THREE.Object3D, sce
       replay(open ? doorOpen : doorClose, 1);
     },
     dispose() {
-      disposed = true;
+      disposed = true;running=false;++speechEpoch;
+      for(const id of timers)window.clearTimeout(id);timers.clear();
       if ('speechSynthesis' in window) window.speechSynthesis.cancel();
       for (const sound of loops) {
         if (sound.isPlaying) sound.stop();
         sound.disconnect();
       }
+      for(const sound of oneShots){if(sound.isPlaying)sound.stop();sound.disconnect();sound.removeFromParent();}
       for (const anchor of anchors) anchor.removeFromParent();
       listener?.removeFromParent();
-      if (listener && listener.context.state !== 'closed') void listener.context.close().catch(() => {});
+      // Three.js shares its AudioContext across listeners; closing it breaks subsequent scene mounts.
+      listener?.getInput().disconnect();
       listener = null;
     },
   };
