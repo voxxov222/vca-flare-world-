@@ -148,22 +148,6 @@ const session = attached.sessionId;
 await send('Page.enable', {}, session);
 await send('Runtime.enable', {}, session);
 await send('Page.addScriptToEvaluateOnNewDocument', { source: hook }, session);
-const started = performance.now();
-const pageUrl = new URL(base.endsWith('/') ? base : `${base}/`);
-pageUrl.searchParams.set('autostart', '1');
-pageUrl.searchParams.set('bench', '1');
-if (prefix === 'after') pageUrl.searchParams.set('fidelity', '1');
-await send('Page.navigate', { url: pageUrl.toString() }, session);
-await delay(prefix === 'after' ? 8000 : 4500);
-const loadMs = await evalValue(`(() => { const n = performance.getEntriesByType('navigation')[0]; return n ? Math.round(n.loadEventEnd) : null; })()`);
-const firstDraw = await evalValue('window.__firstDraw || null');
-await shot('plaza');
-await evalValue(`document.querySelector('[aria-label="Cycle Lighting Atmosphere"]')?.click()`);
-await delay(300);
-await evalValue(`document.querySelector('[aria-label="Cycle Lighting Atmosphere"]')?.click()`);
-await delay(900);
-await shot('plaza-day');
-
 async function clickButton(text) {
   return evalValue(`(() => {
     const el = [...document.querySelectorAll('button')].find((node) => (node.innerText || '').includes(${JSON.stringify(text)}));
@@ -173,44 +157,127 @@ async function clickButton(text) {
   })()`);
 }
 
+async function clickLabel(label) {
+  return evalValue(`(() => {
+    const el = document.querySelector(${JSON.stringify(`[aria-label="${label}"]`)});
+    if (!el) return 'missing:' + ${JSON.stringify(label)};
+    el.click();
+    return 'ok';
+  })()`);
+}
+
+/** The quality button shows the requested tier. Four clicks return to ultra and reset the adaptive scaler. */
+async function lockUltra() {
+  const clicks = [];
+  for (let i = 0; i < 4; i++) clicks.push(await clickLabel('Cycle Graphics Quality'));
+  await delay(350);
+  return clicks;
+}
+
+async function hideChrome(hidden) {
+  return evalValue(`(() => {
+    const id = 'vca-shot-style';
+    document.getElementById(id)?.remove();
+    if (${hidden ? 'true' : 'false'}) {
+      const style = document.createElement('style');
+      style.id = id;
+      style.textContent = '.relative.w-screen > :not([data-testid="genesis-city-canvas"]) { visibility: hidden !important; }';
+      document.head.appendChild(style);
+    }
+    return ${hidden ? "'hidden'" : "'shown'"};
+  })()`);
+}
+
+async function holdKey(code, ms) {
+  await evalValue(`window.dispatchEvent(new KeyboardEvent('keydown', { code: ${JSON.stringify(code)}, key: ${JSON.stringify(code)}, bubbles: true }))`);
+  await delay(ms);
+  await evalValue(`window.dispatchEvent(new KeyboardEvent('keyup', { code: ${JSON.stringify(code)}, key: ${JSON.stringify(code)}, bubbles: true }))`);
+}
+
+async function sampleFrame(ms) {
+  const startDraws = await evalValue('window.__draws || 0');
+  const startTris = await evalValue('window.__tris || 0');
+  const startClears = await evalValue('window.__clears || 0');
+  const t0 = await evalValue('performance.now()');
+  await delay(ms);
+  const endDraws = await evalValue('window.__draws || 0');
+  const endTris = await evalValue('window.__tris || 0');
+  const endClears = await evalValue('window.__clears || 0');
+  const frameMs = await evalValue(`performance.now() - ${t0}`);
+  const bench = await evalValue(`document.getElementById('vca-bench')?.textContent || ''`);
+  const seconds = frameMs > 0 ? frameMs / 1000 : 0;
+  return {
+    benchText: bench,
+    sampleSeconds: Math.round(seconds * 10) / 10,
+    colorClearsPerSecond: seconds > 0 ? Math.round((endClears - startClears) / seconds) : null,
+    drawCallsPerSecond: seconds > 0 ? Math.round((endDraws - startDraws) / seconds) : null,
+    trianglesPerSecond: seconds > 0 ? Math.round((endTris - startTris) / seconds) : null,
+  };
+}
+
+const started = performance.now();
+const pageUrl = new URL(base.endsWith('/') ? base : `${base}/`);
+pageUrl.searchParams.set('autostart', '1');
+pageUrl.searchParams.set('bench', '1');
+pageUrl.searchParams.set('fidelity', '1');
+await send('Page.navigate', { url: pageUrl.toString() }, session);
+await delay(7000);
+const loadMs = await evalValue(`(() => { const n = performance.getEntriesByType('navigation')[0]; return n ? Math.round(n.loadEventEnd) : null; })()`);
+const firstDraw = await evalValue('window.__firstDraw || null');
+const qualityClicks = await lockUltra();
+
+await hideChrome(true);
+await shot('night');
+await hideChrome(false);
+
+const duskClick = await clickLabel('Cycle Lighting Atmosphere');
+await delay(400);
 const mapClick = await clickButton('World map');
-await delay(800);
+await delay(1200);
+await hideChrome(true);
+await shot('skyline-dusk');
+await hideChrome(false);
+const closeMap = await clickLabel('Close world map');
+
+const dayClick = await clickLabel('Cycle Lighting Atmosphere');
+await lockUltra();
+await delay(900);
+await hideChrome(true);
+await shot('plaza-day');
+const plazaSample = await sampleFrame(8000);
+await hideChrome(false);
+
+const streetCamera = await clickLabel('Switch Camera Perspective');
+await holdKey('KeyW', 1300);
+await delay(400);
+await hideChrome(true);
+await shot('street-day');
+await hideChrome(false);
+
+const mapAgain = await clickButton('World map');
+await delay(600);
 const rideClick = await clickButton('Ride to');
-await delay(1600);
+await delay(1800);
 await shot('skytrain-chase');
 let cabClick = await clickButton('Cab view');
 if (String(cabClick).startsWith('missing')) cabClick = await clickButton('Front window');
-await delay(900);
+await delay(700);
+await lockUltra();
+await hideChrome(true);
 await shot('skytrain-cab');
+await hideChrome(false);
 
-const beforeDraws = await evalValue('window.__draws || 0');
-const beforeTris = await evalValue('window.__tris || 0');
-const beforeClears = await evalValue('window.__clears || 0');
-const frameStart = await evalValue('performance.now()');
-await delay(3000);
-const frames = await evalValue(`(window.__clears || 0) - ${beforeClears}`);
-const frameMs = await evalValue(`performance.now() - ${frameStart}`);
-const afterDraws = await evalValue('window.__draws || 0');
-const afterTris = await evalValue('window.__tris || 0');
-const bench = await evalValue(`document.getElementById('vca-bench')?.textContent || ''`);
-const seconds = frameMs > 0 ? frameMs / 1000 : 0;
-const drawDelta = afterDraws - beforeDraws;
-const triDelta = afterTris - beforeTris;
 const report = {
   prefix,
-  url: base,
-  renderer: 'headless chrome swiftshader',
-  note: 'colorClearsPerSecond counts WebGL color clears. A frame can clear more than once when post-processing is on, so this is not presented as frames per second. The benchText field, when present, is the app tick rate.',
+  url: pageUrl.toString(),
+  renderer: 'headless Chrome, SwiftShader software GPU (--use-angle=swiftshader). Not a mid-range discrete GPU.',
+  note: 'fidelity=1 forces the hardware material path so both builds are compared with image-based lighting and post-processing, even though the GPU is SwiftShader. benchText is the app frame counter (fps, draw calls, triangles) for the plaza-day view. colorClearsPerSecond is not frames per second when post-processing clears the color buffer more than once. Draw calls and triangles in benchText are the last rendered frame, including shadow and post passes.',
   navigationLoadEventEndMs: loadMs,
   firstGlMs: typeof firstDraw === 'number' ? Math.round(firstDraw) : null,
   wallClockToCaptureMs: Math.round(performance.now() - started),
-  colorClearsPerSecond: seconds > 0 ? Math.round(frames / seconds) : null,
-  sampleSeconds: Math.round(seconds * 10) / 10,
-  drawCallsPerSecond: seconds > 0 ? Math.round(drawDelta / seconds) : null,
-  trianglesPerSecond: seconds > 0 ? Math.round(triDelta / seconds) : null,
-  clicks: { mapClick, rideClick, cabClick, frameStart },
-  benchText: bench,
-  consoleErrors: consoleNotes.slice(0, 30),
+  plazaDay: plazaSample,
+  clicks: { qualityClicks, duskClick, mapClick, closeMap, dayClick, streetCamera, mapAgain, rideClick, cabClick },
+  consoleErrors: consoleNotes.slice(0, 40),
 };
 await writeFile(`${outDir}/${prefix}-metrics.json`, JSON.stringify(report, null, 2));
 console.log(JSON.stringify(report, null, 2));

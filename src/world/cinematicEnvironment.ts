@@ -96,7 +96,7 @@ export function detailDistrict(group: THREE.Group, d: CityDistrictMeta) {
           const u=(col-(n-1)/2)*1.1;
           frames.push(place(u-0.48,y,0.03,0.08,1.48,0.18));
           const roll=rng();
-          if(roll>.15){const pane=place(u,y,0.11,0.78,1.02,0.035,roll>.90?0xe5b884:roll>.45?0x759bb1:0x36516a);if(roll>.90)warmWindows.push(pane);else windows.push(pane);sills.push(place(u,y-.56,.16,.86,.07,.22));}
+          if(roll>.15) sills.push(place(u,y-.56,.16,.86,.07,.22));
         }
       }
       trim.push(place(-across/2+0.15,h/2+0.8,0.16,0.12,h,0.14));
@@ -174,9 +174,9 @@ export function createCinematicEnvironment(scene: THREE.Scene) {
       }
     }
   }
-  batch(root,solid,surface(0xffffff,.55,.35));
-  batch(root,cap,surface(0x60758c,.6,.33));
-  const windowMaterial=glow(0xffffff);
+  batch(root,solid,surface(0xffffff,.08,.82));
+  batch(root,cap,surface(0x8d979f,.42,.46));
+  const windowMaterial=new THREE.MeshStandardMaterial({color:0xfff4e4,emissive:0xffe1b8,emissiveIntensity:.2,roughness:.4,metalness:.04});
   const skylineWindows=batch(root,windows,windowMaterial);
   const beaconMaterial=glow(0xff344e);
   batch(root,beacons,beaconMaterial);
@@ -193,26 +193,16 @@ export function createCinematicEnvironment(scene: THREE.Scene) {
     }
     for(let t=start+.5;t<end;t+=2.4)lines.push({x:ux*t,y:.075,z:uz*t,w:.10,h:.018,d:1.05,yaw});
   }
-  batch(root,asphalt,surface(0x151e2b,.12,.86));
-  batch(root,lines,glow(0x778998));
-  batch(root,borders,glow(0xffffff));
-  const plazaMat=surface(0x1b3447,.5,.35);
-  const plaza=new THREE.Mesh(new THREE.CircleGeometry(10.8,96),plazaMat);
-  plaza.rotation.x=-Math.PI/2;plaza.position.y=.052;plaza.receiveShadow=true;root.add(plaza);
-  for(const [radius,color] of [[3.2,0xe6f5ff],[5.5,0x38bdf8],[9.8,0xef334f],[24.3,0x5b819b]]){
-    const ring=new THREE.Mesh(new THREE.RingGeometry(radius-.05,radius+.05,96),glow(color));
-    ring.rotation.x=-Math.PI/2;ring.position.y=.078;root.add(ring);
+  batch(root,lines,new THREE.MeshStandardMaterial({color:0xd7d2c3,roughness:.6,metalness:0,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
+  batch(root,borders,new THREE.MeshStandardMaterial({color:0xffffff,roughness:.55,emissive:0xffffff,emissiveIntensity:.15,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
+  const inlay=new THREE.MeshStandardMaterial({color:0xcbbd9a,roughness:.48,metalness:.28,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+  for(const radius of [10.6,24.2]){
+    const ring=new THREE.Mesh(new THREE.RingGeometry(radius-.045,radius+.045,128),inlay);
+    ring.rotation.x=-Math.PI/2;ring.position.y=.08;ring.receiveShadow=true;root.add(ring);
   }
-  // Ground-level decorative tiles preserve collision-free walking.
-  const tiles:Block[]=[];
-  for(let i=0;i<64;i++){
-    const a=i/64*Math.PI*2;
-    tiles.push({x:Math.cos(a)*10.1,y:.07,z:Math.sin(a)*10.1,w:.22,h:.018,d:.5,yaw:-a,color:i%4===0?0xef334f:0x5ca6d1});
-  }
-  batch(root,tiles,glow(0xffffff));
   // Procedural atmospheric sky: gradient, sun/moon, subtle stars and horizon haze.
   const skyMat=new THREE.ShaderMaterial({
-    side:THREE.BackSide,depthWrite:false,fog:false,
+    side:THREE.BackSide,depthWrite:false,fog:false,transparent:true,
     uniforms:{top:{value:new THREE.Color(0x050919)},horizon:{value:new THREE.Color(0x243a60)},orb:{value:new THREE.Color(0x9fc8ff)},night:{value:1},time:{value:0},weather:{value:0},clouds:{value:1},sunDirection:{value:new THREE.Vector3(-.50,.38,-.72).normalize()}},
     vertexShader:`varying vec3 vDir; void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
     fragmentShader:`varying vec3 vDir;uniform vec3 top;uniform vec3 horizon;uniform vec3 orb;uniform float night;uniform float time;uniform float weather;uniform float clouds;uniform vec3 sunDirection;
@@ -223,19 +213,23 @@ export function createCinematicEnvironment(scene: THREE.Scene) {
       float s=dot(d,sunDirection);c+=orb*(pow(max(s,0.0),70.0)*0.18+smoothstep(0.9990,0.9997,s)*0.9);
       vec2 p=vec2(atan(d.z,d.x),asin(d.y))*190.0;float st=hash(floor(p));float star=smoothstep(0.995,1.0,st)*(1.0-smoothstep(0.05,0.17,length(fract(p)-0.5)));
       c+=star*night*smoothstep(0.06,0.38,h)*(0.75+0.25*sin(time*0.6+st*400.0));
-      if(clouds>.5&&d.y>.045){vec2 cp=d.xz/max(.12,d.y)*2.5+vec2(time*.004,-time*.002);float n=fbm(cp);float mask=smoothstep(.47,.73,n)*smoothstep(.045,.18,d.y);vec3 cloudColor=mix(vec3(.67,.73,.8),vec3(.05,.075,.13),night);cloudColor+=orb*pow(max(s,0.0),8.0)*.2;c=mix(c,cloudColor,mask*.76);}
+      float cloudAlpha=0.0;
+      if(clouds>.5&&d.y>.045){vec2 cp=d.xz/max(.12,d.y)*2.5+vec2(time*.004,-time*.002);float n=fbm(cp);float mask=smoothstep(.47,.73,n)*smoothstep(.045,.18,d.y);vec3 cloudColor=mix(vec3(.92,.94,.96),vec3(.55,.6,.68),night);cloudColor+=orb*pow(max(s,0.0),8.0)*.25;c=cloudColor;cloudAlpha=mask*.82;}
       if(weather>0.5 && d.y>0.02){
         vec2 skyUV=d.xz/max(.14,d.y);
         if(weather<1.5){
           float mist=fbm(skyUV*1.3+vec2(time*.009,time*.003));
-          c=mix(c, mix(vec3(.12,.17,.22),vec3(.44,.49,.52),mist)*(1.-.7*night),.78*smoothstep(.02,.18,d.y));
+          c=mix(vec3(.62,.66,.70),vec3(.78,.80,.82),mist);
+          cloudAlpha=max(cloudAlpha,.62*smoothstep(.02,.2,d.y));
         }else{
           float wave=.29+.10*sin(d.x*6.+time*.12)+.06*sin(d.z*11.-time*.09);
           float band=exp(-abs(d.y-wave)*13.)*(.42+.58*noise(vec2(d.x*42.+d.z*13.,time*.08)));
-          c+=mix(vec3(.05,.8,.56),vec3(.49,.19,.76),smoothstep(wave,wave+.17,d.y))*band;
+          c=mix(vec3(.05,.8,.56),vec3(.49,.19,.76),smoothstep(wave,wave+.17,d.y));
+          cloudAlpha=max(cloudAlpha,band);
         }
       }
-      gl_FragColor=vec4(c,1.0);
+      if(cloudAlpha<.02) discard;
+      gl_FragColor=vec4(c,cloudAlpha);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }`
@@ -251,7 +245,8 @@ export function createCinematicEnvironment(scene: THREE.Scene) {
       if(mode==='day')skyMat.uniforms.sunDirection.value.set(42,68,38).normalize();else if(mode==='dusk')skyMat.uniforms.sunDirection.value.set(-65,25,-40).normalize();else skyMat.uniforms.sunDirection.value.set(-42,58,-38).normalize();
       skyMat.uniforms.top.value.setHex(palette[0]);skyMat.uniforms.horizon.value.setHex(palette[1]);
       skyMat.uniforms.orb.value.setHex(palette[2]);skyMat.uniforms.night.value=palette[3];
-      windowMaterial.color.setHex(mode==='day'?0x526c83:0xffffff);
+      windowMaterial.emissiveIntensity=mode==='day'?.06:mode==='dusk'?.7:1.25;
+      windowMaterial.color.setHex(mode==='day'?0x9aabba:0xfff6ea);
       lastMode=mode;
     }
     if(quality!==lastQuality){

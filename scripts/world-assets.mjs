@@ -1,4 +1,7 @@
-import {mkdir,writeFile} from 'node:fs/promises';
+import {execFile} from 'node:child_process';
+import {mkdir,writeFile,readdir,copyFile,rm} from 'node:fs/promises';
+import {promisify} from 'node:util';
+const unzip=promisify(execFile);
 const dir=new URL('../public/world-assets/',import.meta.url);
 await mkdir(dir,{recursive:true});
 const base='https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_pavement/concrete_pavement_';
@@ -21,6 +24,48 @@ await Promise.all(Object.entries(assets).map(async([name,url])=>{
   if(bytes[0]!==255||bytes[1]!==216)throw Error('Expected JPEG '+name);
   await writeFile(new URL(name+'.jpg',dir),bytes);console.log('Bundled '+name+' '+bytes.length+' bytes');
 }));
+const surfaces={
+  asphalt:'asphalt_04',
+  concrete:'concrete_panels',
+  brick:'brick_wall_006',
+  metal:'metal_plate_02',
+  bark:'bark_brown_02',
+  grass:'grass_ground',
+  rock:'rock_wall_02',
+};
+for (const [name,slug] of Object.entries(surfaces)) {
+  const root=`https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/${slug}/${slug}`;
+  const maps={diff:`${root}_diff_1k.jpg`,normal:`${root}_nor_gl_1k.jpg`};
+  if(name!=='metal'&&name!=='grass') maps.rough=`${root}_rough_1k.jpg`;
+  if(name==='grass') maps.rough=`${root}_rough_1k.jpg`;
+  for (const [slot,url] of Object.entries(maps)) {
+    if(name==='grass'&&slot==='normal') continue;
+    const response=await fetch(url,{signal:AbortSignal.timeout(60000)});
+    if(!response.ok) throw Error(name+' '+slot+' returned '+response.status);
+    const bytes=new Uint8Array(await response.arrayBuffer());
+    if(bytes[0]!==255||bytes[1]!==216) throw Error('Expected JPEG '+name+' '+slot);
+    await writeFile(new URL(`${name}-${slot}.jpg`,dir),bytes);
+    console.log('Bundled '+name+'-'+slot+' '+bytes.length+' bytes');
+  }
+}
+async function atlas(id,colorName,opacityName){
+  const response=await fetch(`https://ambientcg.com/get?file=${id}_1K-JPG.zip`,{signal:AbortSignal.timeout(60000)});
+  if(!response.ok) throw Error(id+' returned '+response.status);
+  const zip=new URL(`../${id}.zip`,dir);
+  const extract=new URL(`../${id}-extract/`,dir);
+  await writeFile(zip,Buffer.from(await response.arrayBuffer()));
+  await unzip('unzip',['-o',zip.pathname,'-d',extract.pathname]);
+  const files=await readdir(extract);
+  const color=files.find(file=>file.endsWith('_Color.jpg'));
+  const opacity=files.find(file=>file.endsWith('_Opacity.jpg'));
+  if(!color||!opacity) throw Error('Missing atlas maps for '+id);
+  await copyFile(new URL(color,extract),new URL(colorName,dir));
+  await copyFile(new URL(opacity,extract),new URL(opacityName,dir));
+  await rm(zip);await rm(extract,{recursive:true});
+  console.log('Bundled '+id+' atlas');
+}
+await atlas('LeafSet001','leaves-color.jpg','leaves-opacity.jpg');
+await atlas('Foliage004','blades-color.jpg','blades-opacity.jpg');
 await Promise.all(Object.entries(hdris).map(async([name,url])=>{
   const response=await fetch(url,{signal:AbortSignal.timeout(60000)});
   if(!response.ok)throw Error(name+' returned '+response.status);

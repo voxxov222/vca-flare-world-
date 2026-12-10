@@ -17,12 +17,22 @@ The build downloads the large image and model files when you run `bun run build`
 |---|---|---|
 | `earth.jpg` | NASA Blue Marble photograph distributed with the three-globe examples: https://cdn.jsdelivr.net/npm/three-globe@2.27.4/example/img/earth-blue-marble.jpg | Public domain (NASA) |
 | `pavement.jpg`, `pavement-normal.jpg`, `pavement-ao.jpg`, `pavement-rough.jpg` | Poly Haven “Concrete Pavement”, 1K: https://polyhaven.com/a/concrete_pavement | CC0 |
+| `asphalt-diff.jpg`, `asphalt-normal.jpg`, `asphalt-rough.jpg` | Poly Haven “Asphalt 04”, 1K: https://polyhaven.com/a/asphalt_04 | CC0 |
+| `concrete-diff.jpg`, `concrete-normal.jpg`, `concrete-rough.jpg` | Poly Haven “Concrete Panels”, 1K: https://polyhaven.com/a/concrete_panels | CC0 |
+| `brick-diff.jpg`, `brick-normal.jpg`, `brick-rough.jpg` | Poly Haven “Brick Wall 006”, 1K: https://polyhaven.com/a/brick_wall_006 | CC0 |
+| `metal-diff.jpg`, `metal-normal.jpg` | Poly Haven “Metal Plate 02”, 1K: https://polyhaven.com/a/metal_plate_02 | CC0 |
+| `bark-diff.jpg`, `bark-normal.jpg`, `bark-rough.jpg` | Poly Haven “Bark Brown 02”, 1K: https://polyhaven.com/a/bark_brown_02 | CC0 |
+| `grass-diff.jpg`, `grass-rough.jpg` | Poly Haven “Grass Ground”, 1K: https://polyhaven.com/a/grass_ground | CC0 |
+| `rock-diff.jpg`, `rock-normal.jpg`, `rock-rough.jpg` | Poly Haven “Rock Wall 02”, 1K: https://polyhaven.com/a/rock_wall_02 | CC0 |
+| `leaves-color.jpg`, `leaves-opacity.jpg` | ambientCG “Leaf Set 001”, 1K color and opacity: https://ambientcg.com/a/LeafSet001 | CC0 |
+| `blades-color.jpg`, `blades-opacity.jpg` | ambientCG “Foliage 004”, 1K color and opacity: https://ambientcg.com/a/Foliage004 | CC0 |
 | `sky-day.hdr` | Poly Haven “Kloofendal 48d Partly Cloudy (Pure Sky)”, 1K HDR: https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky | CC0 |
 | `sky-dusk.hdr` | Poly Haven “Venice Sunset”, 1K HDR: https://polyhaven.com/a/venice_sunset | CC0 |
 | `sky-night.hdr` | Poly Haven “Dikhololo Night”, 1K HDR: https://polyhaven.com/a/dikhololo_night | CC0 |
 | Poly Haven license page | https://polyhaven.com/license | CC0 |
+| ambientCG license | https://ambientcg.com/about (assets are CC0) | CC0 |
 
-The daytime, dusk, and night sky probes light the buildings and streets (image-based lighting). A simple procedural room probe is used until the file for the current time of day has loaded.
+The daytime, dusk, and night photographs are the visible sky and the light on the buildings (image-based lighting). A simple procedural room probe is used until the file for the current time of day has loaded. Moving cloud cards sit in front of the photograph. Window glass uses an original interior-room shader on top of these photographs; it is not a downloaded image.
 
 ## Train model
 
@@ -60,10 +70,10 @@ Sound starts after the first click or tap, which is what browsers require. Volum
 
 Cesium and MapLibre can draw real-world terrain. This city is a fictional circular business district in a Three.js scene, not a geographic map. Replacing the renderer with Cesium would throw away the districts, the skytrain, and the walking controls. The existing transit globe stays as the schematic world map. Real terrain is a separate project, not a fit for this architecture.
 
-KTX2/Basis texture compression and Draco or meshopt geometry compression were not applied. The project does not include those encoders, and the light-rail file is already about one megabyte. Textures use JPEG with mipmaps. Adding a decoder just to shrink that one model would cost extra download and startup time on phones.
+KTX2/Basis texture compression and Draco or meshopt geometry compression were not applied. The new surfaces are 1K JPEGs, which browsers decode without an extra WASM transcoder. Shipping the Basis transcoder would add a large script and a startup decode step that does not pay for itself on this set. The light-rail file is already about one megabyte. Textures use JPEG with mipmaps.
 
 Quaternius, MakeHuman, and three-vrm were not imported. The people walking the streets are the project’s existing articulated citizens, with a small bag and a breathing motion added. Swapping them for a new character pipeline would be a separate art pass.
 
 ## Original work
 
-Streets, district buildings, trees, grass cards, the skytrain interior, the guideway, and the synthesized ambience beds are original to this repository.
+Streets layout, district building masses, the skytrain interior, the guideway, street signs, the shore rocks’ placement, and the synthesized ambience beds are original to this repository. Tree leaves and grass blades use the CC0 atlases above. The hills, the harbour ring, and the building window rooms are original geometry and shaders.
