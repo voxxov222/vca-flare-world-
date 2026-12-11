@@ -8,6 +8,8 @@ import { FLARE_NETWORKS } from './src/domain/flareCatalog.ts';
 
 import { infrastructureRouter, developerRouter } from './server/flareInfrastructure.ts';
 
+import { nodeMcpRouter } from './server/nodeMcp.ts';
+
 dotenv.config();
 
 const PORT = 3000;
@@ -39,6 +41,8 @@ function rateLimit(maxPerMin: number) {
     return next();
   };
 }
+
+app.use('/api/node-operations',rateLimit(20),nodeMcpRouter);
 
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;

@@ -15,6 +15,7 @@ jobs:
         with:
           node-version: '22'
       - run: bun install --frozen-lockfile
+      - run: python3 -m py_compile public/vca-node-host.py
       - run: bun run lint
       - run: bun run build
       - run: bun test src/world/movement.test.ts src/world/skytrainMotion.test.ts src/world/trackNetwork.test.ts src/world/soundscapeMix.test.ts src/domain/businessLogic.test.ts src/domain/citizenLogic.test.ts src/world/officeLayout.test.ts
