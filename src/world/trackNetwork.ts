@@ -119,20 +119,24 @@ interface RawSample extends TrackPoint {
 
 function resample(raw: RawSample[]): TrackSample[] {
   if (raw.length < 2) return [];
-  const samples: TrackSample[] = [];
-  let distance = 0;
-  let prev = raw[0];
-  samples.push({ ...prev, y: GUIDEWAY_Y, distance: 0, bank: 0 });
+  const retained: RawSample[] = [raw[0]];
   for (let i = 1; i < raw.length; i++) {
-    const step = Math.hypot(raw[i].x - prev.x, raw[i].z - prev.z);
-    if (step < 0.35 && i !== raw.length - 1) continue;
-    distance += Math.max(step, 0.35);
-    const heading = Math.atan2(raw[i].x - prev.x, raw[i].z - prev.z);
-    const curvature = raw[i].curvature;
-    const bank = Math.max(-MAX_BANK, Math.min(MAX_BANK, curvature * DESIGN_SPEED * DESIGN_SPEED / 9.81));
-    samples.push({ x: raw[i].x, z: raw[i].z, y: GUIDEWAY_Y, distance, heading, curvature, bank });
-    prev = raw[i];
+    const prev = retained[retained.length - 1];
+    if (Math.hypot(raw[i].x-prev.x,raw[i].z-prev.z) >= 0.35) retained.push(raw[i]);
   }
+  // Avoid a near-zero final edge before explicitly closing the guideway.
+  if(retained.length>2 && Math.hypot(retained[retained.length-1].x-retained[0].x,retained[retained.length-1].z-retained[0].z)<0.35) retained.pop();
+  let distance=0;
+  const samples:TrackSample[]=retained.map((sample,i)=>{
+    const prev=retained[(i+retained.length-1)%retained.length];
+    const next=retained[(i+1)%retained.length];
+    if(i>0)distance+=Math.hypot(sample.x-prev.x,sample.z-prev.z);
+    const heading=Math.atan2(next.x-prev.x,next.z-prev.z);
+    const bank=Math.max(-MAX_BANK,Math.min(MAX_BANK,sample.curvature*DESIGN_SPEED*DESIGN_SPEED/9.81));
+    return {...sample,y:GUIDEWAY_Y,distance,heading,bank};
+  });
+  const first=samples[0],last=samples[samples.length-1];
+  samples.push({...first,distance:last.distance+Math.hypot(first.x-last.x,first.z-last.z)});
   return samples;
 }
 
