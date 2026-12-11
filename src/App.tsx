@@ -1,4 +1,5 @@
 import WalletConnection from './components/WalletConnection';
+import CorporateControl from './components/CorporateControl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { MapPin, X } from 'lucide-react';
@@ -154,6 +155,7 @@ export default function App() {
   );
   const [activeDistrict, setActiveDistrict] = useState<DistrictId | null>(null);
   const [interiorDistrict,setInteriorDistrict]=useState<DistrictId|null>(null);
+  const [interiorProject,setInteriorProject]=useState<{name:string;category:string;url:string}|null>(null);
   const [selectedCitizen,setSelectedCitizen]=useState<string|null>(null);
   const [nearDistrict, setNearDistrict] = useState<CityDistrictMeta | null>(null);
   const [teleportTarget, setTeleportTarget] = useState<DistrictId | null>(null);
@@ -396,8 +398,9 @@ export default function App() {
     );
   }, []);
 
-  const enterInterior=useCallback((id:DistrictId)=>{if(!getDistrictMeta(id)){handleSelectDistrict(id,false);return;}setInteriorDistrict(id);setActiveDistrict(null);setSelectedCitizen(null);setCharacterOpen(false);setTeleportTarget(null);setWorkspace(prev=>prev.exploredDistricts.includes(id)?prev:{...prev,exploredDistricts:[...prev.exploredDistricts,id]});},[handleSelectDistrict]);
-  const exitInterior=()=>{if(interiorDistrict)setTeleportTarget(interiorDistrict);setActiveDistrict(null);setInteriorDistrict(null);};
+  const enterInterior=useCallback((id:DistrictId)=>{setInteriorProject(null);if(!getDistrictMeta(id)){handleSelectDistrict(id,false);return;}setInteriorDistrict(id);setActiveDistrict(null);setSelectedCitizen(null);setCharacterOpen(false);setTeleportTarget(null);setWorkspace(prev=>prev.exploredDistricts.includes(id)?prev:{...prev,exploredDistricts:[...prev.exploredDistricts,id]});},[handleSelectDistrict]);
+  const enterProject=(id:DistrictId,project:{name:string;category:string;url:string})=>{enterInterior(id);setInteriorProject(project);};
+  const exitInterior=()=>{setInteriorProject(null);if(interiorDistrict)setTeleportTarget(interiorDistrict);setActiveDistrict(null);setInteriorDistrict(null);};
 
   const handleDismissOnboarding = useCallback(
     (targetDistrict?: DistrictId) => {
@@ -489,6 +492,7 @@ export default function App() {
           teleportTarget={teleportTarget}
           onTeleportComplete={() => setTeleportTarget(null)}
           onSelectDistrict={enterInterior}
+          onEnterProject={enterProject}
           onNearDistrictChange={setNearDistrict}
           onPlayerMove={handlePlayerMove}
           peers={peers}
@@ -581,7 +585,7 @@ export default function App() {
           </div>
         )}
 
-        {interiorDistrict&&<InteriorStudio key={interiorDistrict} district={interiorDistrict} appearance={human} suit={character.suit} accent={character.accent} quality={qualityPreset} paused={!!activeDistrict} onExit={exitInterior} onServices={()=>handleSelectDistrict(interiorDistrict,false)}/>}
+        {interiorDistrict&&<InteriorStudio key={interiorProject?.url||interiorDistrict} district={interiorDistrict} project={interiorProject||undefined} agents={workspace.aiAgents} appearance={human} suit={character.suit} accent={character.accent} quality={qualityPreset} paused={!!activeDistrict} onExit={exitInterior} onServices={()=>handleSelectDistrict(interiorDistrict,false)}/>}
 
         {/* District Workspace Modal */}
         {activeDistrict && activeDistrictMeta && (
@@ -769,6 +773,9 @@ export default function App() {
                   />
                 )}
 
+                {activeDistrict === 'hq' && (
+                  <CorporateControl agents={workspace.aiAgents} onSaveTask={task=>setWorkspace(prev=>({...prev,agentTasks:[task,...prev.agentTasks].slice(0,50)}))}/>
+                )}
                 {activeDistrict === 'hq' && (
                   <HeadquartersWorkspace
                     agents={workspace.aiAgents}

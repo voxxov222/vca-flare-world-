@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { AUDIO_MIX, createCityAudio } from './cityAudio';
 import { TransitGlobe } from './TransitGlobe';
-import { createSkytrain, station, stops, districtNames, districtOf } from './skytrain';
+import { createSkytrain, station, stops, districtNames, districtOf, districtForStop } from './skytrain';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -22,6 +22,9 @@ import { CITY_DISTRICTS, type CityDistrictMeta } from './districts';
 import type { DistrictId, AIAgentWorker, AgentTask } from '../domain/types';
 import { createLivingCitizens } from './livingCitizens';
 import { createHumanAvatar, DEFAULT_HUMAN, type HumanAppearance } from './humanAvatar';
+import Newsroom from './Newsroom';
+import { createNewsSquare } from './newsSquare';
+import { createProjectDirectories, projectLogo } from './projectDirectories';
 import { createAgentWorkstations } from './agentWorkstations';
 
 export interface SpatialPeer {
@@ -45,6 +48,7 @@ export interface GenesisCityCanvasProps {
   teleportTarget: DistrictId | null;
   onTeleportComplete: () => void;
   onSelectDistrict: (id: DistrictId) => void;
+  onEnterProject: (district:DistrictId,project:{name:string;category:string;url:string})=>void;
   onNearDistrictChange: (district: CityDistrictMeta | null) => void;
   onPlayerMove?: (x: number, z: number) => void;
   peers: SpatialPeer[];
@@ -220,7 +224,7 @@ function buildCompositeDistrictBuilding(
     animatedRing = crest;
   } else {
     // Architectural Skyscraper & District Pavilion with 3-scale silhouette
-    const height = district.id === 'hq' ? 17 : district.id === 'capital' ? 19 : 14.5;
+    const height = district.id === 'hq' ? 108 : district.id === 'capital' ? 19 : 14.5;
     const body = new THREE.Mesh(new THREE.BoxGeometry(8.2, height, 7.4), obsidianMat);
     body.position.y = 0.9 + height / 2;
     body.castShadow = true;
@@ -287,6 +291,7 @@ export default function GenesisCityCanvas({
   teleportTarget,
   onTeleportComplete,
   onSelectDistrict,
+  onEnterProject,
   onNearDistrictChange,
   onPlayerMove,
   peers,
@@ -303,6 +308,8 @@ export default function GenesisCityCanvas({
 }: GenesisCityCanvasProps) {
   const [destination, setDestination] = useState(-1);
   const [arrival, setArrival] = useState(-1);
+  const [newsOpen,setNewsOpen]=useState(false);
+  const newsOpenRef=useRef(newsOpen);newsOpenRef.current=newsOpen;
   const [riding, setRiding] = useState(false);
   const [search, setSearch] = useState('');
   const [zoom, setZoom] = useState(1);
@@ -312,7 +319,7 @@ export default function GenesisCityCanvas({
   const [cabPref,setCabPref]=useState<boolean|null>(null), [muted,setMuted]=useState(false), [volume,setVolume]=useState(0.5), [weather,setWeather]=useState(0);
   const [mix,setMix]=useState<{ambience:number;traffic:number;train:number;crowd:number}>({...AUDIO_MIX});
   const [soundSettings,setSoundSettings]=useState(false);
-  const [announcements,setAnnouncements]=useState(false);
+  const [announcements,setAnnouncements]=useState(true);
   const [rideHud,setRideHud]=useState({speed:0,status:'In transit',door:'Doors closed'});
   const cabLook=useRef({yaw:0,pitch:0});
   const options=useRef({cab:false,muted,volume,weather,mix,announcements});
@@ -350,6 +357,7 @@ export default function GenesisCityCanvas({
   avatarArmor,
   avatarHelmet,
     onSelectDistrict,
+    onEnterProject,
     onNearDistrictChange,
     onTeleportComplete,
     onPlayerMove,
@@ -371,6 +379,7 @@ export default function GenesisCityCanvas({
   avatarArmor,
   avatarHelmet,
     onSelectDistrict,
+    onEnterProject,
     onNearDistrictChange,
     onTeleportComplete,
     onPlayerMove,
@@ -589,8 +598,11 @@ export default function GenesisCityCanvas({
     }
 
     const cinematic = createCinematicEnvironment(scene);
+    const newsSquare=createNewsSquare(scene,()=>setNewsOpen(true));
+    clickables.push(...newsSquare.clickables);
+    const directories=createProjectDirectories(scene);clickables.push(...directories.clickables);
     const street = createStreetLife(scene, isSoftwareGl ? undefined : renderer);
-    const existingObstacles = [...CITY_DISTRICTS.map(d=>({x:d.position[0],z:d.position[2],radius:d.footprintRadius,height:d.id==='flare'?28:26})),...street.obstacles];
+    const existingObstacles = [...CITY_DISTRICTS.map(d=>({x:d.position[0],z:d.position[2],radius:d.footprintRadius,height:d.id==='hq'?114:d.id==='flare'?28:26})),...street.obstacles,...newsSquare.obstacles,...directories.obstacles];
     const realistic = createRealisticEnvironment(scene,existingObstacles, isSoftwareGl ? undefined : renderer);
     const railway = createSkytrain(scene);
     const blocks = createCityBlocks(scene, isSoftwareGl ? undefined : renderer);
@@ -748,9 +760,11 @@ export default function GenesisCityCanvas({
       const hits = raycaster.intersectObjects([...clickables,...citizens.clickables(),...workstations.clickables()], true);
       if (hits.length > 0) {
         let obj: THREE.Object3D | null = hits[0].object;
-        while (obj && !obj.userData.districtId && !obj.userData.agentId) {
+        while (obj && !obj.userData.districtId && !obj.userData.agentId && !obj.userData.newsSquare && obj.userData.projectIndex===undefined) {
           obj = obj.parent;
         }
+        if(obj?.userData.projectIndex!==undefined){const i=Number(obj.userData.projectIndex);if(stops[i]){clearInputs();propsRef.current.onEnterProject(districtForStop(i).id,stops[i]);return;}}
+        if(obj?.userData.newsSquare){clearInputs();newsSquare.open();return;}
         if(obj?.userData.agentId){
           sound.current?.greet();
           propsRef.current.onSelectAgent(obj.userData.agentId as string);
@@ -863,6 +877,8 @@ export default function GenesisCityCanvas({
         appliedQuality = quality;
       }
       cinematic.update(elapsed, lightingMode, quality, isSoftwareGl,options.current.weather);
+      newsSquare.update(elapsed);
+      directories.update(elapsed);
       sound.current?.sync({
         enabled: !options.current.muted && mode === 'playing' && !document.hidden,
         volume: options.current.volume,
@@ -943,7 +959,7 @@ export default function GenesisCityCanvas({
 
       // Dynamic HQ scaling based on verified progression level
       if (hqCrownRef) {
-        const targetCrownY = 17.9 + (currHqLevel - 1) * 0.8;
+        const targetCrownY = 108.9 + (currHqLevel - 1) * 0.8;
         hqCrownRef.position.y = THREE.MathUtils.damp(hqCrownRef.position.y, targetCrownY, 4, dt);
       }
 
@@ -1235,6 +1251,7 @@ export default function GenesisCityCanvas({
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
+      newsSquare.dispose();directories.dispose();
       workstations.dispose();
       railway.dispose();
       citizens.dispose();
@@ -1280,10 +1297,11 @@ export default function GenesisCityCanvas({
             <label className="flex items-center justify-between gap-2">Master<input aria-label="Sound volume" type="range" min={0} max={1} step={.05} value={volume} onChange={e=>setVolume(Number(e.target.value))}/></label>
             {(['ambience','traffic','train','crowd'] as const).map(band=><label key={band} className="flex items-center justify-between gap-2 capitalize">{band==='crowd'?'Footsteps':band}<input aria-label={band==='crowd'?'Footsteps volume':band+' volume'} type="range" min={0} max={1} step={.05} value={mix[band]} onChange={e=>setMix(v=>({...v,[band]:Number(e.target.value)}))}/></label>)}
             <label className="flex items-center gap-2"><input type="checkbox" checked={announcements} onChange={e=>setAnnouncements(e.target.checked)}/> Spoken arrival announcements</label>
-            <button type="button" className="text-sky-300" onClick={()=>{setVolume(.5);setMix({...AUDIO_MIX});setAnnouncements(false);}}>Restore quiet mix</button>
+            <button type="button" className="text-sky-300" onClick={()=>{setVolume(.5);setMix({...AUDIO_MIX});setAnnouncements(true);}}>Restore quiet mix</button>
           </div>}
         </div>
         {riding && <div className="rounded-xl border border-cyan-300/50 bg-slate-950/95 p-3 space-y-2"><p className="text-sm">Next station · {stops[ride.current ?? 0].name}</p><p className="text-xs text-cyan-100">{rideHud.status} · {rideHud.door} · {rideHud.speed} km/h</p><div className="flex gap-4 text-xs"><button type="button" onClick={() => { cabLook.current.yaw = 0; cabLook.current.pitch = 0; setCabPref(!cabActive); }}>{cabActive ? 'Chase camera' : 'Cab view'}</button><button type="button" onClick={() => { skip.current = true; }}>Skip ride</button></div><p className="text-[11px] text-slate-300">Drag to look around the carriage. The view button in the top bar switches first and third person as well.</p></div>}
+        {!riding && !mapOpen && <button type="button" onClick={()=>setNewsOpen(true)} className="mr-2 rounded border border-slate-600 bg-slate-950/90 px-3 py-2 text-xs">Flare News TV</button>}
         {!riding && !mapOpen && <button disabled={riding} className="rounded-lg bg-slate-950/95 px-3 py-2 text-sm border border-cyan-400/60" onClick={() => setMapOpen(true)}>
           {riding ? 'SkyTrain · In transit' : 'World map · SkyTrain'}
         </button>}
@@ -1306,11 +1324,12 @@ export default function GenesisCityCanvas({
           <div className="max-h-32 overflow-y-auto space-y-1" aria-label="SkyTrain stations">
             {stops.map((stop,i)=> (!category||districtOf(i)===category) && (stop.name+' '+stop.category).toLowerCase().includes(search.toLowerCase()) &&
               <button key={stop.url} aria-pressed={destination===i} className={'block text-left text-sm w-full px-2 py-1 rounded '+(destination===i?'bg-cyan-900':'bg-slate-900')} onClick={()=>{setDestination(i);setZoom(1)}}>
-                {stop.name} <small className="text-slate-400">{stop.category}</small>
+                {projectLogo(stop.name)&&<img loading="lazy" decoding="async" referrerPolicy="no-referrer" src={projectLogo(stop.name)!.url} alt="" className="inline-block w-6 h-6 object-contain mr-2"/>}{stop.name} <small className="text-slate-400">{stop.category}</small>
               </button>)}
           </div>
+          {destination>=0&&<button type="button" className="block text-xs text-sky-200" onClick={()=>{setMapOpen(false);onEnterProject(districtForStop(destination).id,stops[destination]);}}>Explore selected project office (skip travel)</button>}
           {arrival < 0 && <p className="text-xs">First departure from Genesis Plaza stops at Flare Network Centre.</p>}
-          {arrival >= 0 && <div className="text-xs">Now arriving at {stops[arrival].name} station · <a className="underline text-cyan-200" target="_blank" rel="noopener noreferrer" href={stops[arrival].url}>Visit project ↗</a></div>}
+          {arrival >= 0 && <div className="text-xs">Now arriving at {stops[arrival].name} · <a className="underline text-cyan-200" target="_blank" rel="noopener noreferrer" href={stops[arrival].url}>Visit project ↗</a><button className="block mt-2 rounded bg-blue-700 px-3 py-2" onClick={()=>{setMapOpen(false);onEnterProject(districtForStop(arrival).id,stops[arrival]);}}>Enter {stops[arrival].name} office suite</button></div>}
           <button disabled={arrival>=0 && (destination<0 || arrival===destination)} className="rounded bg-cyan-800 px-3 py-2 text-sm disabled:opacity-40" onClick={()=>{
             cabLook.current.yaw = 0; cabLook.current.pitch = 0;
             ride.current = arrival<0 ? 0 : destination;
@@ -1318,6 +1337,7 @@ export default function GenesisCityCanvas({
           }}>Ride to {arrival<0 ? stops[0].name : stops[destination]?.name || 'selected station'}</button>
         </section>}
       </div>}
+      {newsOpen&&gameState==='playing'&&<Newsroom onClose={()=>setNewsOpen(false)}/>}
     </>
   );
 }

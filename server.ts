@@ -9,12 +9,14 @@ import { FLARE_NETWORKS } from './src/domain/flareCatalog.ts';
 import { infrastructureRouter, developerRouter } from './server/flareInfrastructure.ts';
 
 import { nodeMcpRouter } from './server/nodeMcp.ts';
+import { newsroomRouter } from './server/newsroom.ts';
 
 dotenv.config();
 
 const PORT = 3000;
 const app = express();
 app.use(express.json({ limit: '1mb' }));
+app.use('/api/newsroom',newsroomRouter);
 
 // Security headers (XSS / framing / MIME sniffing)
 app.use((_req, res, next) => {

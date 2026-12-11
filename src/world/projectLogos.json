@@ -1,0 +1,194 @@
+{
+  "hpmananodes": {
+    "name": "HP/Mana Nodes",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/providers/eip155-14/0x1645a43ec5d09a0f0110683b5f5a4dc2ffcef17d/logo.webp",
+    "sha256": "9353324a7da7ff5d35497d4d936161250206491e0cc374bad57598a9154fdac4",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/providers/eip155-14/0x1645a43ec5d09a0f0110683b5f5a4dc2ffcef17d"
+  },
+  "4dadsftso": {
+    "name": "4DadsFTSO",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/providers/eip155-14/0x5637eed1e134f4e17ad7b063b991d18b95af41a8/logo.webp",
+    "sha256": "08d76ab5feeded1f48d744ffe21d21ea5fa2601af28f8a2fe048791078f84508",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/providers/eip155-14/0x5637eed1e134f4e17ad7b063b991d18b95af41a8"
+  },
+  "alphaoracle": {
+    "name": "AlphaOracle",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/providers/eip155-14/0xc29e844b2e9393155b8e3f441bc68f2a69d1efe5/logo.webp",
+    "sha256": "bb517eb755f13545bd71d10bdce1cafa9c6e0dd829191bca69298aec5ba73c70",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/providers/eip155-14/0xc29e844b2e9393155b8e3f441bc68f2a69d1efe5"
+  },
+  "aternety": {
+    "name": "Aternety",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/providers/eip155-14/0xe9c9930d6704f1e24c153dbaabca687ea27c960d/logo.webp",
+    "sha256": "96ed77f1ce0f9443871e103218ba198e46af874fe7421d43590b33bdeb2c8081",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/providers/eip155-14/0xe9c9930d6704f1e24c153dbaabca687ea27c960d"
+  },
+  "atlastso": {
+    "name": "Atlas TSO",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/tsoatlas-xyz/logo.webp",
+    "sha256": "04a981a6c3916d65772469a5affb7f48e771b717b6b23d59f7b0e9d4fdb749ed",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/tsoatlas-xyz"
+  },
+  "au": {
+    "name": "AU",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/au-cc/logo.webp",
+    "sha256": "962a86220c6d42774f3080b58bfe3240c3f21e4e6cd82c1b06849b94c05cdcb8",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/au-cc"
+  },
+  "aureusox": {
+    "name": "Aureus Ox",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/providers/eip155-14/0xe3b7968c1b706461a8f63540080ecf4ce70c30c0/logo.webp",
+    "sha256": "f1fcc0edee6bf7dc678019cef6a905cad52ef02f7f67bf2723df081592c6b387",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/providers/eip155-14/0xe3b7968c1b706461a8f63540080ecf4ce70c30c0"
+  },
+  "bifrostwallet": {
+    "name": "Bifrost Wallet",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/bifrostwallet-com/logo.webp",
+    "sha256": "3d802d3fe11b64d0238cae5b34c374f3d0d661d68391a99b9a4bde6912f1468f",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/bifrostwallet-com"
+  },
+  "burstftso": {
+    "name": "Burst FTSO",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/providers/eip155-14/0x258b0352df1d1268856f92846d223c74eb2de9d9/logo.webp",
+    "sha256": "e92e972ccf0fc89cf03d11be8459f51ea5b327111b714b259d36fc0405b83513",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/providers/eip155-14/0x258b0352df1d1268856f92846d223c74eb2de9d9"
+  },
+  "ftsoeu": {
+    "name": "FTSO EU",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/providers/eip155-14/0x267757380d129191994ed55606e41ab3aac52b6a/logo.webp",
+    "sha256": "8bec77912a0dc419ad246def99a62e6f4648247fe2499b2127b40ba6cb304d5a",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/providers/eip155-14/0x267757380d129191994ed55606e41ab3aac52b6a"
+  },
+  "mickeybfresh": {
+    "name": "Mickey B Fresh",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/providers/eip155-14/0x65ae92f3473d75815f2a86298b76a608f94e1575/logo.webp",
+    "sha256": "5b78bf452e1502bb4ea77c7c9db4d8e5031d8dbd3fcb4fa11bb6c69d19b6819f",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/providers/eip155-14/0x65ae92f3473d75815f2a86298b76a608f94e1575"
+  },
+  "stoadzftso": {
+    "name": "sToadz FTSO",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/providers/eip155-14/0x4b84eeb4492a53fa6c8d6a188c1ab2327f3abc45/logo.webp",
+    "sha256": "dbd2d6e56161550d59950da1da70277f10de1516d2fd7c3be59c12ac229e9c5d",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/providers/eip155-14/0x4b84eeb4492a53fa6c8d6a188c1ab2327f3abc45"
+  },
+  "sundara": {
+    "name": "Sun-Dara",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/providers/eip155-14/0xa65810ab797902af04843f24cec2208942eecbe1/logo.webp",
+    "sha256": "f7fc2394e3c9f9de3c5fb75b17f1a65122ae12f87677063595501df796fe5718",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/providers/eip155-14/0xa65810ab797902af04843f24cec2208942eecbe1"
+  },
+  "ugaenn": {
+    "name": "uGaenn",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/providers/eip155-14/0x4b44a128ac0a3d4ed7cc80532f16b9fbcfa96e0b/logo.webp",
+    "sha256": "1cd96d4b4a0dadeefa381dc65e3226c31f54630f53fbe99b6ef7b0960b3798e0",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/providers/eip155-14/0x4b44a128ac0a3d4ed7cc80532f16b9fbcfa96e0b"
+  },
+  "uglykitty": {
+    "name": "Ugly Kitty",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/providers/eip155-14/0x19e655bb5f25ccbb88ca26f69694cd83641f3b78/logo.webp",
+    "sha256": "480ac2bcb730cdb3e9044412f01314431b9aff2e3bbba59a16432091a379d025",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/providers/eip155-14/0x19e655bb5f25ccbb88ca26f69694cd83641f3b78"
+  },
+  "flare": {
+    "name": "Flare",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/flare-network/logo.webp",
+    "sha256": "67cc0ba642696a5ac9b8f83589807e3496ff2b86c84204dc8aa12dbc58e2da0f",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/flare-network"
+  },
+  "sparkdex": {
+    "name": "SparkDEX",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/sparkdex-ai/logo.webp",
+    "sha256": "772fb06ca874c15344a5f8e3a3d09b7e675179f5592ad45d2d4309aabfb76162",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/sparkdex-ai"
+  },
+  "sceptre": {
+    "name": "Sceptre",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/sceptre-fi/logo.webp",
+    "sha256": "4dc834730d2a3df0c8535074138c5824ed1a2b8b02f2363538bc148309fcb6b0",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/sceptre-fi"
+  },
+  "enosys": {
+    "name": "Enosys",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/enosys-global/logo.webp",
+    "sha256": "bc4482171664d95305507d5a4e1e0e523fed300ddd7cabfa1934255286e8a16e",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/enosys-global"
+  },
+  "kinetic": {
+    "name": "Kinetic",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/kinetic-market/logo.webp",
+    "sha256": "e882c68fffda1455e9713004c1e989134b74e620c420a0a11754c08ba5c78c6f",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/kinetic-market"
+  },
+  "firelight": {
+    "name": "Firelight",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/firelight-finance/logo.webp",
+    "sha256": "2b11bb2a0ca137dda56273024abf3f1c957badcb16a4dc65b0ef1b6f275e0965",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/firelight-finance"
+  },
+  "blazeswap": {
+    "name": "BlazeSwap",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/blazeswap-xyz/logo.webp",
+    "sha256": "0f5411f820aa2a6e3204bf4706464bc2eedd322baa107b15736a2067bc8b3016",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/blazeswap-xyz"
+  },
+  "flamix": {
+    "name": "Flamix",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/app-flamix-trade/logo.webp",
+    "sha256": "005e4aeaa11bfec60265c536d9437295d3120a778a69e70f1842ba92179acac6",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/app-flamix-trade"
+  },
+  "upshift": {
+    "name": "Upshift",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/app-upshift-finance/logo.webp",
+    "sha256": "394510e1cbef87b4122b592f5f192dd5be30118873a5d5b98d7a2848a1130dae",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/app-upshift-finance"
+  },
+  "layerzero": {
+    "name": "LayerZero",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/layerzero-network/logo.webp",
+    "sha256": "d3983a79d9fc21b3a264bf2256af15a8dae207aee9aa6bf8f72ee78c37b5927b",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/layerzero-network"
+  },
+  "morpho": {
+    "name": "Morpho",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/morpho-org/logo.webp",
+    "sha256": "8cc38996398c26609598042c6a9d969c40ecfd62527be35abe136b421a9a3061",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/morpho-org"
+  },
+  "nortso": {
+    "name": "NORTSO",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/nortso-xyz/logo.webp",
+    "sha256": "dd4ddd1a1285a631b010520d830f8285e5b78aef74186cc2ad872a51a80e3e40",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/nortso-xyz"
+  },
+  "oracledaemon": {
+    "name": "Oracle Daemon",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/oracle-daemon-com/logo.webp",
+    "sha256": "54630e90224ab398af51f15e3f9712529a1d7ad9b3c55bb5fc1d469b28864341",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/oracle-daemon-com"
+  },
+  "flareportal": {
+    "name": "Flare Portal",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/portal-flare-network/logo.webp",
+    "sha256": "2486ef09247c050a29767c531f8aa2dad05d39b9601c4b9c886a3d3b3c8c6db3",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/portal-flare-network"
+  },
+  "spectra": {
+    "name": "Spectra",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/spectra-finance/logo.webp",
+    "sha256": "54db84d2dbd1ad9a569f22aaeb0394d0f780449252a484a909dd02f2c540f44d",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/spectra-finance"
+  },
+  "stargate": {
+    "name": "Stargate",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/stargate-finance/logo.webp",
+    "sha256": "d209da98a1dec4223be863f4cb0a90fc587807f628c1eb02f1652913e7f010f8",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/stargate-finance"
+  },
+  "flarenetwork": {
+    "name": "Flare",
+    "url": "https://cdn.jsdelivr.net/gh/bifrostwallet/assets@6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/flare-network/logo.webp",
+    "sha256": "67cc0ba642696a5ac9b8f83589807e3496ff2b86c84204dc8aa12dbc58e2da0f",
+    "source": "https://github.com/bifrostwallet/assets/tree/6d30ee05c7f6a12580deb5f7a484ad89caba99be/data/dapps/flare-network"
+  }
+}
