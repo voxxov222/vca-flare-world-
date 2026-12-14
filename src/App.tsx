@@ -6,6 +6,7 @@ import { MapPin, X } from 'lucide-react';
 import InteriorStudio from './world/InteriorStudio';
 import { DEFAULT_HUMAN, normalizeHuman, type HumanAppearance } from './world/humanAvatar';
 import GenesisCityCanvas, { type SpatialPeer } from './world/GenesisCityCanvas';
+import { initialQuality, type QualityTier } from './world/adaptiveQuality';
 import { getDistrictMeta, type CityDistrictMeta } from './world/districts';
 import TitleScreen from './components/TitleScreen';
 import GenesisHud from './components/GenesisHud';
@@ -165,7 +166,7 @@ export default function App() {
   // HUD & Simulation Settings
   const [cameraPerspective, setCameraPerspective] = useState<'third' | 'first'>('third');
   const [dayNightMode, setDayNightMode] = useState<'night' | 'dusk' | 'day'>('night');
-  const [qualityPreset, setQualityPreset] = useState<'low' | 'medium' | 'high' | 'ultra'>('high');
+  const [qualityPreset, setQualityPreset] = useState<QualityTier>(initialQuality);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [showMinimap, setShowMinimap] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -542,11 +543,7 @@ export default function App() {
             onCycleDayNight={() =>
               setDayNightMode((v) => (v === 'night' ? 'dusk' : v === 'dusk' ? 'day' : 'night'))
             }
-            onCycleQuality={() =>
-              setQualityPreset((v) =>
-                v === 'low' ? 'medium' : v === 'medium' ? 'high' : v === 'high' ? 'ultra' : 'low',
-              )
-            }
+            onSetQuality={setQualityPreset}
             onTogglePause={() => setGameState((v) => (v === 'playing' ? 'paused' : 'playing'))}
             onSignIn={handleSignIn}
             onSignOut={handleSignOut}

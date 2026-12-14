@@ -129,7 +129,7 @@ function stationSign(title: string, name: string) {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.2), new THREE.MeshStandardMaterial({
-    map: texture, emissive: 0xffffff, emissiveMap: texture, emissiveIntensity: 0.45, roughness: 0.5,
+    map: texture, emissive: 0xffffff, emissiveMap: texture, emissiveIntensity: 0.16, roughness: 0.5,
   }));
   return { mesh, texture };
 }
@@ -144,7 +144,7 @@ function buildTrain(line: TransitLine, shell: THREE.MeshPhysicalMaterial, glass:
   const roof = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.08, 6.6), shell);
   roof.position.y = 1.78;
   const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.12, 7.22), new THREE.MeshStandardMaterial({
-    color: line.color, emissive: line.color, emissiveIntensity: 0.35, roughness: 0.4, metalness: 0.2,
+    color: line.color, emissive: line.color, emissiveIntensity: 0.16, roughness: 0.4, metalness: 0.2,
   }));
   stripe.position.y = 1.55;
   const windowMat = glass;
@@ -195,7 +195,7 @@ function buildTrain(line: TransitLine, shell: THREE.MeshPhysicalMaterial, glass:
   const signTex = new THREE.CanvasTexture(canvas);
   signTex.colorSpace = THREE.SRGBColorSpace;
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.3), new THREE.MeshStandardMaterial({
-    map: signTex, emissive: 0xffffff, emissiveMap: signTex, emissiveIntensity: 0.55, roughness: 0.45,
+    map: signTex, emissive: 0xffffff, emissiveMap: signTex, emissiveIntensity: 0.18, roughness: 0.45,
   }));
   sign.position.set(0, 1.58, 3.35);
   group.add(body, roof, stripe, ...windows, cab, interior, sign);
@@ -238,7 +238,7 @@ export function createCityTransit(scene: THREE.Scene) {
   const steel = new THREE.MeshStandardMaterial({ color: 0x8b97a3, roughness: 0.34, metalness: 0.82, envMapIntensity: 1 });
   const rail = new THREE.MeshStandardMaterial({ color: 0xd5dde4, roughness: 0.28, metalness: 0.9, envMapIntensity: 1.05 });
   const tunnel = new THREE.MeshStandardMaterial({ color: 0x1c2430, roughness: 0.86, metalness: 0.04 });
-  const lampMat = new THREE.MeshStandardMaterial({ color: 0xfff4dd, emissive: 0xffd89a, emissiveIntensity: 0.8, roughness: 0.45 });
+  const lampMat = new THREE.MeshStandardMaterial({ color: 0xfff4dd, emissive: 0xffd89a, emissiveIntensity: 0.35, roughness: 0.45 });
   const bands: TransitBand[] = [];
   const owned: THREE.Object3D[] = [];
   const textures: THREE.Texture[] = [];
@@ -377,10 +377,15 @@ export function createCityTransit(scene: THREE.Scene) {
       rig.shell.clearcoat = plain ? 0 : raining ? 0.85 : fancy ? 0.55 : 0.22;
       rig.shell.clearcoatRoughness = raining ? 0.08 : 0.38;
       rig.shell.roughness = raining ? 0.18 : 0.32;
-      rig.glass.transmission = fancy ? 0.72 : 0;
-      rig.glass.opacity = fancy ? 1 : plain ? 0.85 : 0.4;
-      rig.glass.transparent = !fancy;
-      rig.glass.depthWrite = fancy;
+      // Transmission (true see-through glass) blows the night picture out to white once bloom is on.
+      // Reflective, slightly transparent glass keeps the carriage readable on every preset.
+      rig.glass.transmission = 0;
+      rig.glass.opacity = plain ? 0.78 : fancy ? 0.3 : 0.42;
+      rig.glass.transparent = true;
+      rig.glass.depthWrite = false;
+      rig.glass.roughness = fancy ? 0.04 : 0.08;
+      rig.glass.metalness = fancy ? 0.22 : 0.04;
+      rig.glass.envMapIntensity = fancy ? 1.55 : 1.05;
       rig.group.traverse((object) => {
         if (object instanceof THREE.Mesh) object.castShadow = !plain;
       });

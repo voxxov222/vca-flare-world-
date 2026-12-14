@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CITY_DISTRICTS } from './districts';
 import { blocked, type Obstacle } from './movement';
 import { createLake, createParkland, instancedCards, installSurfaces } from './photoreal';
-type Quality='low'|'medium'|'high'|'ultra';
+type Quality='mobile'|'low'|'medium'|'high'|'ultra'|'cinematic';
 type Mode='day'|'dusk'|'night';
 type Instance={x:number;y:number;z:number;sx:number;sy:number;sz:number;rx?:number;ry?:number;rz?:number;color?:number};
 type Solid=Obstacle&{height:number};
@@ -191,18 +191,19 @@ export function createRealisticEnvironment(scene:THREE.Scene,existing:readonly S
  let lastQuality:Quality|undefined,lastMode:Mode|undefined;
  function update(t:number,mode:Mode,quality:Quality,software:boolean){
   if(quality!==lastQuality){
-    const detailed=!software&&quality!=='low';
+    const cheap=quality==='low'||quality==='mobile';
+    const detailed=!software&&!cheap;
     limbs.visible=detailed;bloom.visible=detailed;hills.visible=detailed;hedge.castShadow=detailed;trees.castShadow=detailed;
     foliage.visible=detailed||quality==='medium';
     if(leafMesh)leafMesh.visible=detailed;
-    const blades=software||quality==='low'?0:quality==='medium'?Math.floor(grassFull*.5):grassFull;
+    const blades=software||cheap?0:quality==='medium'?Math.floor(grassFull*.5):grassFull;
     if(grass)grass.count=blades;if(grassCross)grassCross.count=Math.min(blades,grassBlades.length);
     lastQuality=quality;
   }
   if(!surfaces&&mode!==lastMode){waterMat.color.setHex(mode==='day'?0x477d8d:mode==='dusk'?0x40566d:0x25495c);lastMode=mode;}
   waterNormals.offset.set(t*.009,t*.006);
-  for(const lamp of practicalLights)lamp.intensity=!software&&quality!=='low'?(mode==='day'?0:mode==='dusk'?18:32):0;
-  for(const r of ripples){r.visible=quality!=='low'&&!software;const phase=t*.8+Number(r.userData.phase);r.scale.setScalar(1+.12*Math.sin(phase));(r.material as THREE.MeshBasicMaterial).opacity=.11+.09*Math.sin(phase);}
+  for(const lamp of practicalLights)lamp.intensity=!software&&quality!=='low'&&quality!=='mobile'?(mode==='day'?0:mode==='dusk'?18:32):0;
+  for(const r of ripples){r.visible=quality!=='low'&&quality!=='mobile'&&!software;const phase=t*.8+Number(r.userData.phase);r.scale.setScalar(1+.12*Math.sin(phase));(r.material as THREE.MeshBasicMaterial).opacity=.11+.09*Math.sin(phase);}
  }
  return {update,obstacles};
 }

@@ -50,7 +50,7 @@ Unreal Engine 5’s best look comes from two systems: Lumen (light that bounces 
 
 | Path | How close | What it costs Todd |
 |---|---|---|
-| **This website, pushed as far as it honestly can** | A strong architectural visualization: real materials (metal, glass, concrete), image-based light, shadows, ambient occlusion, bloom, filmic color, and anti-aliasing. It will not match Lumen. Reflections are from the sky image, not a live mirror of every building. Glass transmission and the heaviest effects are opt-in so phones stay smooth. | No new game-server bill. The site stays on Vercel. |
+| **This website, pushed as far as it honestly can** | A strong architectural visualization: real materials (metal, glass, concrete), image-based light, shadows, ambient occlusion, a little bloom, filmic color, and anti-aliasing. It will not match Lumen. Reflections come from the sky image, not a live mirror of every building. Fully see-through glass was tried and turned the night city white, so the carriages use reflective glass instead. The heaviest settings are opt-in so phones stay smooth. | No new game-server bill. The site stays on Vercel. |
 | **Unreal Engine 5, streamed (Pixel Streaming)** | The closest pictures: real Lumen and Nanite. The game runs on a rented GPU machine and sends video to the browser. | A GPU server running whenever someone is in the city. That bill grows with every visitor. There is lag. Phones on a weak connection feel it first. The business apps must not move onto that server. |
 | **Unity HDRP** | Desktop pictures can get close to Unreal, still short of Lumen. The web and phone builds cannot use that desktop pipeline. Unity URP is the one that can target phones, and its look is in the same class as a well-lit Three.js scene, not Unreal. | A second city to maintain, plus a Unity license plan if the team grows. The web city would still be needed for phones. |
 
@@ -71,6 +71,8 @@ Inside the current city, not a new engine:
 Trains run on a loop on their own. They speed up, brake, and open the doors at each stop. Stops are named for the districts: Genesis Plaza, City Hall, Flare Hub, Innovation, Capital, Marketplace, Legal, and the Developer studio. A visitor can walk to a platform, board when the doors are open, ride inside the carriage, hear the stop name, open a route map, skip to a chosen stop, or step off. The old project skytrain is still there.
 
 The trains, rails, stairs, and tunnels are drawn for this project. They are not a downloaded train model. Signs say “Preview” because this is a fictional service.
+
+The top bar has a graphics menu: Mobile, Low, Medium, High, Ultra, and Cinematic. A phone, or a computer with a weak graphics chip, starts on Medium and can drop lower if the picture stutters. Ultra and Cinematic are optional. They add softer shadows and the heavier lighting passes. They are not turned on by themselves.
 
 ## Roadmap after this slice
 

@@ -14,7 +14,7 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { createHdriLighting } from './hdriLighting';
 import { createGradePass, createRain, installSurfaces, releaseSurfaces } from './photoreal';
-import { createAdaptiveScaler } from './adaptiveQuality';
+import { createAdaptiveScaler, qualityAtLeast, type QualityTier } from './adaptiveQuality';
 import { createCityBlocks } from './cityBlocks';
 import { createCinematicEnvironment, detailDistrict } from './cinematicEnvironment';
 import { moveWithCollision, cameraFraction, dampAngle, blocked } from './movement';
@@ -43,7 +43,7 @@ export interface GenesisCityCanvasProps {
   mapOpen: boolean;
   setMapOpen: (open:boolean) => void;
   gameState: 'title' | 'playing' | 'paused';
-  qualityPreset: 'low' | 'medium' | 'high' | 'ultra';
+  qualityPreset: QualityTier;
   cameraPerspective: 'third' | 'first';
   dayNightMode: 'night' | 'dusk' | 'day';
   hqLevel: number;
@@ -475,9 +475,9 @@ export default function GenesisCityCanvas({
       if (grade) composer.addPass(grade.pass);
       composer.addPass(outputPass);
     }
-    let activeQuality: GenesisCityCanvasProps['qualityPreset'] = 'high';
+    let activeQuality: QualityTier = 'high';
     const draw = () => {
-      if (composer && (activeQuality === 'high' || activeQuality === 'ultra')) composer.render();
+      if (composer && qualityAtLeast(activeQuality, 'high')) composer.render();
       else renderer.render(scene, camera);
     };
     let appliedQuality: GenesisCityCanvasProps['qualityPreset'] | undefined;
@@ -624,7 +624,7 @@ export default function GenesisCityCanvas({
     const rain = createRain(scene);
     const hdri = isSoftwareGl ? null : createHdriLighting(renderer, scene);
     const coarsePointer = window.matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency || 8) <= 4;
-    const scaler = createAdaptiveScaler(isSoftwareGl ? 'low' : coarsePointer ? 'medium' : 'high');
+    const scaler = createAdaptiveScaler(isSoftwareGl ? 'mobile' : coarsePointer ? 'medium' : 'high');
     try { sound.current = createCityAudio(camera, railway.object, scene); } catch { sound.current = null; }
     const seenPillars = new Set<string>();
     const pavilions = stops.map((_, i) => station(i)).filter((p) => {
@@ -887,18 +887,21 @@ export default function GenesisCityCanvas({
         hqLevel: currHqLevel,
         peers: activePeers,
       } = propsRef.current;
-      const quality = isSoftwareGl ? 'low' : scaler.sample(rawDt, requested);
+      const quality = isSoftwareGl ? 'mobile' : scaler.sample(rawDt, requested);
       activeQuality = quality;
 
       if (quality !== appliedQuality) {
-        const cap = quality === 'low' ? 1 : quality === 'medium' ? 1.25 : quality === 'high' ? 1.5 : 2;
+        const cap = quality === 'mobile' || quality === 'low' ? 1 : quality === 'medium' ? 1.25 : quality === 'high' ? 1.5 : quality === 'cinematic' ? 2 : 1.75;
         const ratio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, cap);
         renderer.setPixelRatio(ratio);
         composer?.setPixelRatio(ratio);
-        renderer.shadowMap.enabled = !isSoftwareGl && quality !== 'low';
-        if (gtao) gtao.enabled = quality === 'ultra';
-        if (smaa) smaa.enabled = quality === 'high' || quality === 'ultra';
-        const shadowSize=quality==='ultra'?2048:1024;
+        renderer.shadowMap.enabled = !isSoftwareGl && quality !== 'low' && quality !== 'mobile';
+        if (gtao) {
+          gtao.enabled = qualityAtLeast(quality, 'ultra');
+          gtao.pdSamples = 8;
+        }
+        if (smaa) smaa.enabled = qualityAtLeast(quality, 'high');
+        const shadowSize=qualityAtLeast(quality, 'ultra')?2048:1024;
         if(keyLight.shadow.mapSize.x!==shadowSize){keyLight.shadow.mapSize.set(shadowSize,shadowSize);keyLight.shadow.map?.dispose();keyLight.shadow.map=null;keyLight.shadow.needsUpdate=true;}
         appliedQuality = quality;
       }
@@ -1008,7 +1011,7 @@ export default function GenesisCityCanvas({
       }
 
       fog.density = lightingMode === 'day' ? 0.0052 : lightingMode === 'dusk' ? 0.0064 : 0.0082;
-      const activeShuttles = quality === 'low' ? 4 : shuttleCount;
+      const activeShuttles = quality === 'low' || quality === 'mobile' ? 4 : shuttleCount;
       for (let i = 0; i < shuttleCount; i++) {
         if (i >= activeShuttles) {
           _scale.set(0, 0, 0);
@@ -1071,14 +1074,14 @@ export default function GenesisCityCanvas({
       rain.update(camera, options.current.weather===1, quality);
       if(grade) grade.night.value = lightingMode==='night'?1:lightingMode==='dusk'?0.45:0;
       if(bloom){
-        const tier = quality==='ultra'?0.1:quality==='high'?0.07:0;
+        const tier = quality==='cinematic'?0.09:quality==='ultra'?0.08:quality==='high'?0.06:0;
         bloom.strength = tier * (lightingMode==='night'?2.2:lightingMode==='dusk'?1.4:0.6);
       }
       const focusTarget = ride.current !== null ? railway.position : cityFocusOn ? cityFocus : player.group.position;
       shadowTarget.position.set(focusTarget.x, 0, focusTarget.z);
       keyLight.position.x = focusTarget.x + (lightingMode === 'day' ? 42 : lightingMode === 'dusk' ? -65 : -42);
       keyLight.position.z = focusTarget.z + (lightingMode === 'day' ? 38 : lightingMode === 'dusk' ? -40 : -38);
-      const shadowRadius = quality === 'ultra' ? 52 : quality === 'high' ? 40 : 30;
+      const shadowRadius = quality === 'cinematic' ? 60 : quality === 'ultra' ? 52 : quality === 'high' ? 40 : 30;
       keyLight.shadow.camera.left = -shadowRadius;
       keyLight.shadow.camera.right = shadowRadius;
       keyLight.shadow.camera.top = shadowRadius;
@@ -1090,7 +1093,7 @@ export default function GenesisCityCanvas({
         const moving = transit.step(dt);
         citySpeed = moving.speed;
       }
-      transit.applyQuality(quality === 'low' ? 'low' : quality === 'medium' ? 'medium' : quality === 'ultra' ? 'ultra' : 'high');
+      transit.applyQuality(quality);
       transit.setWet(options.current.weather === 1);
       if (mode === 'playing' && elapsed - lastTransitHud > 0.35) {
         lastTransitHud = elapsed;

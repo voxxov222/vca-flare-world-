@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CITY_DISTRICTS, type CityDistrictMeta } from './districts';
 
-type Quality = 'low' | 'medium' | 'high' | 'ultra';
+type Quality = 'mobile' | 'low' | 'medium' | 'high' | 'ultra' | 'cinematic';
 type Lighting = 'day' | 'dusk' | 'night';
 type Block = { x: number; y: number; z: number; w: number; h: number; d: number; yaw?: number; color?: number };
 
@@ -251,8 +251,8 @@ export function createCinematicEnvironment(scene: THREE.Scene) {
       lastMode=mode;
     }
     if(quality!==lastQuality){
-      skylineWindows.visible=!software&&quality!=='low';
-      skyMat.uniforms.clouds.value=!software&&(quality==='high'||quality==='ultra')?1:0;
+      skylineWindows.visible=!software&&quality!=='low'&&quality!=='mobile';
+      skyMat.uniforms.clouds.value=!software&&(quality==='high'||quality==='ultra'||quality==='cinematic')?1:0;
       lastQuality=quality;
     }
     beaconMaterial.color.setRGB(1,.10+.12*Math.sin(elapsed*2),.18);

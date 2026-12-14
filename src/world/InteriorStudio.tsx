@@ -6,7 +6,7 @@ import { getDistrictMeta } from './districts';
 import { createHumanAvatar,type HumanAppearance } from './humanAvatar';
 import { OFFICE_SLOTS,OFFICE_ITEMS,ITEM_LABELS,normalizeLayout,defaultLayout,interiorMove,interiorBlocked,type OfficeLayout,type OfficeItem } from './officeLayout';
 import type { DistrictId,AIAgentWorker } from '../domain/types';
-type Props={district:DistrictId;project?:{name:string;category:string;url:string};agents?:AIAgentWorker[];appearance:HumanAppearance;suit:string;accent:string;paused:boolean;onExit:()=>void;onServices:()=>void;quality:'low'|'medium'|'high'|'ultra'};
+type Props={district:DistrictId;project?:{name:string;category:string;url:string};agents?:AIAgentWorker[];appearance:HumanAppearance;suit:string;accent:string;paused:boolean;onExit:()=>void;onServices:()=>void;quality:'mobile'|'low'|'medium'|'high'|'ultra'|'cinematic'};
 type Controls={x:number;z:number};
 const mat=(color:number|string,roughness=.65,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
 function box(parent:THREE.Object3D,m:THREE.Material,x:number,y:number,z:number,w:number,h:number,d:number){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;}
@@ -44,7 +44,7 @@ export default function InteriorStudio(props:Props){
  function save(next:OfficeLayout){setLayout(next);try{localStorage.setItem('vca_office_'+officeKey+'_'+floor,JSON.stringify(next));}catch{}}
  useEffect(()=>{
   const el=mount.current;if(!el)return;
-  const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,state.current.quality==='ultra'?2:state.current.quality==='low'?1:1.5));renderer.setSize(el.clientWidth||1,el.clientHeight||1);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;renderer.shadowMap.enabled=state.current.quality!=='low';renderer.shadowMap.type=THREE.PCFSoftShadowMap;el.appendChild(renderer.domElement);
+  const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,state.current.quality==='cinematic'||state.current.quality==='ultra'?2:state.current.quality==='low'||state.current.quality==='mobile'?1:1.5));renderer.setSize(el.clientWidth||1,el.clientHeight||1);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;renderer.shadowMap.enabled=state.current.quality!=='low'&&state.current.quality!=='mobile';renderer.shadowMap.type=THREE.PCFSoftShadowMap;el.appendChild(renderer.domElement);
   const scene=new THREE.Scene();scene.background=new THREE.Color(0xa8bfd0);const pmrem=new THREE.PMREMGenerator(renderer),room=new RoomEnvironment(),env=pmrem.fromScene(room,.04);scene.environment=env.texture;room.dispose();pmrem.dispose();
   const camera=new THREE.PerspectiveCamera(60,1,.08,110);
   scene.add(new THREE.HemisphereLight(0xe7f4ff,0x8e8b85,2.1));

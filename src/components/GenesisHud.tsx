@@ -22,6 +22,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { CITY_DISTRICTS, getDistrictMeta, type CityDistrictMeta } from '../world/districts';
+import { QUALITY_TIERS, graphicsApiLabel, type QualityTier } from '../world/adaptiveQuality';
 import type { DistrictId, OnboardingPathChoice, PlayerProgression } from '../domain/types';
 
 export const ONBOARDING_CHOICES: OnboardingPathChoice[] = [
@@ -56,7 +57,7 @@ interface GenesisHudProps {
   playerPos: { x: number; z: number };
   cameraPerspective: 'third' | 'first';
   dayNightMode: 'night' | 'dusk' | 'day';
-  qualityPreset: 'low' | 'medium' | 'high' | 'ultra';
+  qualityPreset: QualityTier;
   dockCollapsed: boolean;
   showMinimap: boolean;
   showOnboarding: boolean;
@@ -66,7 +67,7 @@ interface GenesisHudProps {
   onToggleMinimap: () => void;
   onToggleCamera: () => void;
   onCycleDayNight: () => void;
-  onCycleQuality: () => void;
+  onSetQuality: (tier: QualityTier) => void;
   onTogglePause: () => void;
   onSignIn: () => void;
   onSignOut: () => void;
@@ -101,7 +102,7 @@ export default function GenesisHud({
   onToggleMinimap,
   onToggleCamera,
   onCycleDayNight,
-  onCycleQuality,
+  onSetQuality,
   onTogglePause,
   onSignIn,
   onSignOut,
@@ -261,15 +262,13 @@ export default function GenesisHud({
               )}
             </button>
 
-            <button
-              type="button"
-              onClick={onCycleQuality}
-              title={`Graphics Quality: ${qualityPreset}`}
-              aria-label="Cycle Graphics Quality"
-              className="hidden sm:inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-slate-700 text-[11px] text-slate-300 hover:border-sky-400 font-mono-tabular uppercase"
-            >
-              <SlidersHorizontal className="w-3 h-3" /> {qualityPreset}
-            </button>
+            <label className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-1.5 py-1 text-[11px] text-slate-300" title={graphicsApiLabel()}>
+              <SlidersHorizontal className="w-3 h-3" aria-hidden="true" />
+              <span className="sr-only">Graphics quality. Ultra and Cinematic are optional and heavier. {graphicsApiLabel()}</span>
+              <select aria-label="Graphics quality" value={qualityPreset} onChange={(event) => onSetQuality(event.target.value as QualityTier)} className="bg-transparent uppercase outline-none">
+                {QUALITY_TIERS.map((tier) => <option key={tier} value={tier} className="bg-slate-950 text-slate-100">{tier}</option>)}
+              </select>
+            </label>
 
             <button
               type="button"

@@ -1,6 +1,32 @@
-export type QualityTier = 'low' | 'medium' | 'high' | 'ultra';
+export const QUALITY_TIERS = ['mobile', 'low', 'medium', 'high', 'ultra', 'cinematic'] as const;
+export type QualityTier = (typeof QUALITY_TIERS)[number];
 
-const ORDER: QualityTier[] = ['low', 'medium', 'high', 'ultra'];
+const ORDER: QualityTier[] = [...QUALITY_TIERS];
+
+export function nextQuality(tier: QualityTier): QualityTier {
+  const index = ORDER.indexOf(tier);
+  return ORDER[(index + 1) % ORDER.length];
+}
+
+export function qualityAtLeast(tier: QualityTier, minimum: QualityTier) {
+  return ORDER.indexOf(tier) >= ORDER.indexOf(minimum);
+}
+
+/** Phones start lower. Ultra and Cinematic stay off until someone chooses them. */
+export function initialQuality(): QualityTier {
+  if (typeof window === 'undefined') return 'high';
+  const asked = new URLSearchParams(window.location.search).get('quality');
+  if (asked && (QUALITY_TIERS as readonly string[]).includes(asked)) return asked as QualityTier;
+  const coarse = window.matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency || 8) <= 4;
+  return coarse ? 'medium' : 'high';
+}
+
+export function graphicsApiLabel() {
+  const webgpu = typeof navigator !== 'undefined' && 'gpu' in navigator;
+  return webgpu
+    ? 'WebGL2. This device can do WebGPU, and the city still uses WebGL2 so the existing light and anti-aliasing keep working.'
+    : 'WebGL2';
+}
 
 export function createAdaptiveScaler(start: QualityTier) {
   let index = ORDER.indexOf(start);
