@@ -703,7 +703,9 @@ export default function GenesisCityCanvas({
       if (e.code==='Space'&&!e.repeat) jumpQueued=true;
       keys.add(e.code);
       if (e.code === 'KeyE' && !e.repeat && propsRef.current.gameState === 'playing') {
-        if (transit.board(player.group.position.x, player.group.position.y, player.group.position.z)) {
+        if (transit.ridingLine()) {
+          if (transit.canStepOff()) cityExit.current = true;
+        } else if (transit.board(player.group.position.x, player.group.position.y, player.group.position.z)) {
           cityLook.current = { yaw: 0, pitch: 0 };
           setCityRiding(true);
         } else {
@@ -942,7 +944,9 @@ export default function GenesisCityCanvas({
         if(cityBoard.current || touchInputRef.current.interact){
           const fromBoardButton = cityBoard.current;
           cityBoard.current = false;
-          if (transit.board(player.group.position.x, player.group.position.y, player.group.position.z)) {
+          if (transit.ridingLine()) {
+            if (!fromBoardButton && transit.canStepOff()) cityExit.current = true;
+          } else if (transit.board(player.group.position.x, player.group.position.y, player.group.position.z)) {
             cityLook.current = { yaw: 0, pitch: 0 };
             setCityRiding(true);
           } else if (!fromBoardButton) {
@@ -1152,7 +1156,7 @@ export default function GenesisCityCanvas({
             camera.updateProjectionMatrix();
           }
         };
-        if (cityExit.current) finishRide();
+        if (cityExit.current && transit.canStepOff()) finishRide();
         else {
           const result = transit.step(dt, { camera, skip: citySkip.current, look: cityLook.current });
           citySkip.current = false;

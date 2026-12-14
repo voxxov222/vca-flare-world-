@@ -454,6 +454,13 @@ export function createCityTransit(scene: THREE.Scene) {
       if (!pad) return { x: station?.x ?? 0, y: 0, z: station?.z ?? 0 };
       return { x: pad.x, y: pad.y, z: pad.z };
     },
+    canStepOff() {
+      if (!riding) return false;
+      const rig = rigById(riding);
+      if (!rig || rig.state.door <= 0.82) return false;
+      const phase = rig.state.phase;
+      return phase === 'finished' || phase === 'hold' || phase === 'open';
+    },
     leave() {
       const spot = this.alightSpot();
       if (riding) {
@@ -461,6 +468,7 @@ export function createCityTransit(scene: THREE.Scene) {
         if (rig) rig.interior.visible = false;
       }
       riding = null;
+      destinationId = null;
       return spot;
     },
     snapshot(): TransitSnapshot {

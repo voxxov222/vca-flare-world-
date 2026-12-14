@@ -39,21 +39,36 @@ test('the shared loop stays outside buildings and closes', () => {
   }
 });
 
-test('street level stays on the street, and stairs reach the sky and the metro', () => {
+function along(ramp: { x0: number; z0: number; x1: number; z1: number }, t: number) {
+  return { x: ramp.x0 + (ramp.x1 - ramp.x0) * t, z: ramp.z0 + (ramp.z1 - ramp.z0) * t };
+}
+
+test('street level stays on the street, and stairs catch a person still standing at street height', () => {
   assert.equal(floorAt(network, 0, 0, 0), 0);
   const sky = network.ramps.find((ramp) => ramp.lineId === 'sky');
   const metro = network.ramps.find((ramp) => ramp.lineId === 'metro');
   assert.ok(sky && metro);
-  const midX = (sky.x0 + sky.x1) / 2;
-  const midZ = (sky.z0 + sky.z1) / 2;
-  const mid = rampHeight(sky, midX, midZ);
-  assert.ok(mid != null && mid > 2 && mid < sky.y1);
-  assert.ok(Math.abs(floorAt(network, midX, midZ, mid) - mid) < 0.05);
-  const lowX = (metro.x0 + metro.x1) / 2;
-  const lowZ = (metro.z0 + metro.z1) / 2;
-  const low = rampHeight(metro, lowX, lowZ);
-  assert.ok(low != null && low < -1);
-  assert.ok(floorAt(network, sky.x0, sky.z0, 0) > -0.2);
+  let skyCaught = false;
+  let metroCaught = false;
+  for (let step = 1; step < 24; step++) {
+    const t = step / 24;
+    const skyPoint = along(sky, t);
+    const skyHeight = rampHeight(sky, skyPoint.x, skyPoint.z);
+    if (!skyCaught && skyHeight != null && skyHeight > 0.35 && skyHeight < 1.3) {
+      const floor = floorAt(network, skyPoint.x, skyPoint.z, 0);
+      assert.ok(floor > 0.2, `sky stair from the street returned ${floor}`);
+      skyCaught = true;
+    }
+    const metroPoint = along(metro, t);
+    const metroHeight = rampHeight(metro, metroPoint.x, metroPoint.z);
+    if (!metroCaught && metroHeight != null && metroHeight < -0.35 && metroHeight > -1.3) {
+      const floor = floorAt(network, metroPoint.x, metroPoint.z, 0);
+      assert.ok(floor < -0.2, `metro stair from the street returned ${floor}`);
+      metroCaught = true;
+    }
+  }
+  assert.equal(skyCaught, true);
+  assert.equal(metroCaught, true);
 });
 
 test('a train opens its doors, then accelerates, and skip lands on the chosen station', () => {
@@ -72,6 +87,9 @@ test('a train opens its doors, then accelerates, and skip lands on the chosen st
   assert.ok(Math.abs(here - target.arc) < 0.8 || Math.abs(here - target.arc - line.length) < 0.8);
   assert.equal(state.door, 1);
   assert.equal(state.velocity, 0);
-  const ahead = forwardGoal(target.arc, line.stations[(line.stations.indexOf(target) + 1) % line.stations.length].arc, line.length);
-  assert.ok(ahead > target.arc);
+  const next = line.stations[(line.stations.indexOf(target) + 1) % line.stations.length];
+  const ahead = forwardGoal(target.arc, next.arc, line.length);
+  const travelled = ((ahead - target.arc) % line.length + line.length) % line.length;
+  const expected = ((next.arc - target.arc) % line.length + line.length) % line.length;
+  assert.ok(Math.abs(travelled - expected) < 0.6, `${travelled} vs ${expected}`);
 });

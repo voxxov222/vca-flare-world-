@@ -144,7 +144,7 @@ export function createCityBlocks(scene: THREE.Scene, renderer?: THREE.WebGLRende
   batch(equipment, metal);
 
   function update(_mode: 'day' | 'dusk' | 'night', quality: string) {
-    root.visible = quality !== 'low';
+    root.visible = quality !== 'low' && quality !== 'mobile';
   }
 
   return { obstacles, update };

@@ -289,8 +289,7 @@ export function onPad(pad: WalkPad, x: number, z: number): boolean {
 
 function nearSamples(samples: readonly TrackSample[], x: number, z: number, radius: number) {
   const limit = radius * radius;
-  for (let i = 0; i < samples.length; i += 2) {
-    const sample = samples[i];
+  for (const sample of samples) {
     if ((sample.x - x) ** 2 + (sample.z - z) ** 2 <= limit) return true;
   }
   return false;
@@ -298,13 +297,13 @@ function nearSamples(samples: readonly TrackSample[], x: number, z: number, radi
 
 const CATCH = 1.4;
 
-/** Walkable floor. Street level is 0. Stairs and platforms catch the player only when they are already close. */
+/** Walkable floor. Street level is the fallback. A stair or platform within arm's reach replaces it, including a step down into the metro. */
 export function floorAt(network: CityNetwork, x: number, z: number, y: number): number {
-  let best = 0;
-  let bestGap = Math.abs(y);
+  let best: number | null = null;
+  let bestGap = CATCH;
   const consider = (height: number) => {
     const gap = Math.abs(y - height);
-    if (gap <= CATCH && gap < bestGap) {
+    if (gap <= CATCH && (best === null || gap < bestGap)) {
       best = height;
       bestGap = gap;
     }
@@ -316,14 +315,12 @@ export function floorAt(network: CityNetwork, x: number, z: number, y: number): 
   for (const pad of network.pads) {
     if (onPad(pad, x, z)) consider(pad.y);
   }
+  if (best !== null) return best;
   if (y < -0.75) {
     const metro = network.lines.find((line) => line.id === 'metro');
-    if (metro && nearSamples(metro.samples, x, z, 2.55)) {
-      const gap = Math.abs(y - metro.boardY);
-      if (gap < bestGap + 0.35) best = metro.boardY;
-    }
+    if (metro && nearSamples(metro.samples, x, z, 3.1)) return metro.boardY;
   }
-  return best;
+  return 0;
 }
 
 export function trackHitsBuildings(network: CityNetwork, footprints: readonly Footprint[], pad = 0.55) {
