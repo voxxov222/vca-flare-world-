@@ -77,6 +77,10 @@ KTX2/Basis texture compression and Draco or meshopt geometry compression were no
 
 Quaternius, MakeHuman, and three-vrm were not imported. The people walking the streets are the project’s existing articulated citizens, with a small bag and a breathing motion added. Swapping them for a new character pipeline would be a separate art pass.
 
+## City transit preview
+
+The Sky Line, Street Line, and Metro (rails, platforms, stairs, tunnels, trains, signs, and interiors) are original geometry built for this project. They use the city’s existing lights, post-processing, and CC0 environment images. No new downloaded model was added for them. Station and carriage text says “Preview” because the service is fictional.
+
 ## Original work
 
 Streets layout, district building masses, the skytrain interior, the elevated loop, street signs, and the shore rocks’ placement are original to this repository. Tree leaves and grass blades use the CC0 atlases above. The hills, the harbour ring, and the building window rooms are original geometry and shaders. The city bed and traffic bed are the CC-BY recordings credited above.

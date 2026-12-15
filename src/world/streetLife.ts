@@ -101,10 +101,10 @@ export function createStreetLife(scene:THREE.Scene, renderer?: THREE.WebGLRender
   }
   function update(t:number,quality:string,target:THREE.Vector3|null,focus?:THREE.Vector3,mode?:string){
     landmark.rotation.y=t*.12;
-    landmark.visible=quality!=='low';
+    landmark.visible=quality!=='low'&&quality!=='mobile';
     const lit=mode==='night'?8:mode==='dusk'?3.2:0;
     lampMat.emissiveIntensity=lit>0?.9:0;
-    if(focus&&quality!=='low'&&lit>0){
+    if(focus&&quality!=='low'&&quality!=='mobile'&&lit>0){
       const order=lampSpots.map((_,i)=>i).sort((i,j)=>{
         const da=(lampSpots[i].x-focus.x)**2+(lampSpots[i].z-focus.z)**2;
         const db=(lampSpots[j].x-focus.x)**2+(lampSpots[j].z-focus.z)**2;

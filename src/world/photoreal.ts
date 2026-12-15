@@ -457,7 +457,7 @@ export function createRain(scene: THREE.Scene) {
   const dummy = new THREE.Object3D();
   return {
     update(camera: THREE.Camera, enabled: boolean, quality: string) {
-      const active = enabled && quality !== 'low';
+      const active = enabled && quality !== 'low' && quality !== 'mobile';
       mesh.visible = active;
       if (!active) return;
       const time = performance.now() * 0.001;

@@ -68,7 +68,7 @@ export function createLivingCitizens(scene:THREE.Scene,makeBody:(accent:number)=
       if(r.body.animate)r.body.animate(swing,r.stride,elapsed);else{r.body.leftLeg.rotation.x=swing;r.body.rightLeg.rotation.x=-swing;r.body.arms[0].rotation.x=-swing*.8;r.body.arms[1].rotation.x=swing*.8;}
       r.body.accentMat.emissiveIntensity=.08;
       const distance=Math.hypot(p.x-player.x,p.z-player.z);
-      r.body.group.visible=quality!=='low'||distance<38;r.label.visible=distance<26;
+      r.body.group.visible=(quality!=='low'&&quality!=='mobile')||distance<38;r.label.visible=distance<26;
     }
   }
   return {sync,clickables:()=>Array.from(residents.values(),r=>r.body.group).filter(g=>g.visible),nearest:(p:THREE.Vector3,radius=3.5)=>{
